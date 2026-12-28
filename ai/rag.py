@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path
 from fastapi import HTTPException
 from rank_bm25 import BM25Okapi
-from .models import embed
+from .models import embed, hosted_vector
 
 
 def ocr(image):
@@ -105,9 +105,21 @@ def search(q, chunks, k=5):
 
     add(scores, 0)
     sims = [None] * len(chunks)
-    if any(c.get("vector") for c in chunks) and (vec := embed([q], True)[0]):
-        sims = [sum(x * y for x, y in zip(vec, c["vector"] or [])) for c in chunks]
-        add(sims, 0.7)
+    for encoder in ("local","gemini-embedding-2"):
+        subset = [i for i,c in enumerate(chunks) if c.get("vector") and c.get("encoder","local")==encoder]
+        if not subset:
+            continue
+        try:
+            vec = hosted_vector(q, True) if encoder != "local" else embed([q], True)[0]
+        except HTTPException:
+            continue
+        if vec:
+            values = [0.0]*len(chunks)
+            for i in subset:
+                v = chunks[i]["vector"]
+                if len(v)==len(vec):
+                    values[i] = sims[i] = sum(x*y for x,y in zip(vec,v))
+            add(values,0.35 if encoder != "local" else 0.7)
     return [
         dict(
             id=j + 1,

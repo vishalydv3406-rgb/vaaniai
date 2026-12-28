@@ -32,7 +32,7 @@ def route(s, mode="Auto"):
 
 
 def web(q, official):
-    key = os.getenv("TAVILY_API_KEY")
+    key = os.getenv("TAVILY_API_KEY") or os.getenv("tavily")
     if not key:
         raise HTTPException(503, "Web search is not configured")
     r = httpx.post(
@@ -45,7 +45,8 @@ def web(q, official):
         ),
         timeout=15,
     )
-    r.raise_for_status()
+    if r.is_error:
+        raise HTTPException(503,"Search quota or authorization unavailable. Check the search provider.")
     from urllib.parse import urlsplit
 
     return [
@@ -89,7 +90,7 @@ def answer(req, sources, history, memory):
             404,
             "No matching evidence. Try a specific term from the document or source.",
         )
-    yield dict(agent=agent, sources=sources)
+    yield dict(agent=agent, sources=sources, trace=["route",agent] + (["retrieve", "check source IDs"] if grounded else []))
     system = (
         "You are VaaniAI. "
         + roles[agent]

@@ -1,4 +1,4 @@
-import io, os, json, threading, subprocess, base64, queue, time
+import math, io, os, json, threading, subprocess, base64, queue, time
 from functools import lru_cache
 import httpx
 from fastapi import HTTPException
@@ -22,9 +22,15 @@ def llm():
     )
 
 
+blocked_until = 0.0
+
+
 def generate(system, prompt, limit=320, audio=None):
+    global blocked_until
     key = env("GEMINI_API_KEY")
-    if key and env("GEMINI_MODEL"):
+    if key and env("GEMINI_MODEL") and time.monotonic() < blocked_until and not env("LOCAL_MODEL"):
+        raise HTTPException(503,"Generation provider temporarily busy. Retry shortly.")
+    if key and env("GEMINI_MODEL") and time.monotonic() >= blocked_until:
         parts = [{"text": prompt}]
         if audio:
             parts.append(
@@ -52,6 +58,11 @@ def generate(system, prompt, limit=320, audio=None):
                     json=body,
                     timeout=45,
                 ) as r:
+                    if r.status_code == 429:
+                        blocked_until = time.monotonic() + 20
+                        if not env("LOCAL_MODEL") or audio:
+                            raise HTTPException(429,"Gemini quota reached. Wait before retrying or use a device model.")
+                        break
                     r.raise_for_status()
                     for line in r.iter_lines():
                         if line.startswith("data:"):
@@ -204,3 +215,26 @@ def transcribe(data, lang):
     if not s:
         raise HTTPException(422, "No speech detected")
     return dict(text=s, **result)
+
+
+def hosted_vector(text, query=False):
+    key = env("GEMINI_API_KEY")
+    if not key:
+        raise HTTPException(503, "Gemini embedding provider unavailable")
+    prefix = "task: search result | query: " if query else "title: none | text: "
+    try:
+        r = httpx.post(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+            headers={"x-goog-api-key": key},
+            json={"content": {"parts": [{"text": prefix + text[:2000]}]},
+                  "outputDimensionality": 768},
+            timeout=8,
+        )
+        r.raise_for_status()
+        v = r.json()["embedding"]["values"]
+        norm = math.sqrt(sum(x*x for x in v))
+        if len(v) != 768 or not norm or not math.isfinite(norm):
+            raise ValueError()
+        return [round(x/norm, 7) for x in v]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        raise HTTPException(503, "Semantic indexing unavailable. Retry with keyword indexing.")

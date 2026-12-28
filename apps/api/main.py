@@ -38,6 +38,10 @@ windows = collections.defaultdict(collections.deque)
 
 def limited(ip):
     now = time.monotonic()
+    if len(windows) > 4096:
+        for key, hits in list(windows.items()):
+            if not hits or hits[-1] < now - 60:
+                windows.pop(key, None)
     q = windows[ip]
     while q and q[0] < now - 60:
         q.popleft()
@@ -92,7 +96,7 @@ def health():
         generation=gem or bool(env("LOCAL_MODEL")),
         speech=gem or bool(env("WHISPER_MODEL")),
         dense=bool(env("E5_MODEL")),
-        research=bool(env("TAVILY_API_KEY")),
+        research=bool(env("TAVILY_API_KEY") or env("tavily")),
         hosted=gem,
         url=env("SUPABASE_URL", ""),
         publishable=(
@@ -161,7 +165,7 @@ def chunks(u, d=""):
 
 
 @app.post(prefix + "/documents/upload")
-def upload(file: UploadFile, u=user):
+def upload(file: UploadFile, u=user, semantic: bool = False):
     data = file.file.read(6000001)
     if len(data) > 6000000:
         raise HTTPException(413, "6 MB limit")
@@ -173,6 +177,12 @@ def upload(file: UploadFile, u=user):
         raise HTTPException(413, "20 document limit")
     name = (file.filename or "")[-160:]
     cs = rag.parse(name, data)
+    if semantic and not env("E5_MODEL"):
+        if len(cs) > 12:
+            raise HTTPException(413,"Hosted semantic indexing supports 12 passages per file. Use keyword indexing for larger files.")
+        for chunk in cs:
+            chunk["vector"] = models.hosted_vector(chunk["text"])
+            chunk["encoder"] = "gemini-embedding-2"
     return dict(
         id=db.save(u, "document", dict(name=name, digest=digest, chunks=cs)),
         chunks=len(cs),
@@ -181,7 +191,7 @@ def upload(file: UploadFile, u=user):
 
 @app.get(prefix + "/documents")
 def documents(u=user):
-    return [dict(id=x["id"], name=x["name"], count=len(x["chunks"])) for x in docs(u)]
+    return [dict(id=x["id"], name=x["name"], count=len(x["chunks"]), dense=bool(x["chunks"][0].get("vector"))) for x in docs(u)]
 
 
 @app.post(prefix + "/documents/search")
@@ -342,7 +352,7 @@ def analytics(u=user):
     rows = db.rows(u, "message", 500)
     return [dict(ms=m["ms"], ttft=m["ttft"], agent=m["agent"], created=m["created"],
                  verification=m.get("verification"), sources=len(m.get("sources", [])),
-                 cache=m.get("cache",False)) for m in rows]
+                 cache=m.get("cache",False),trace=m.get("trace",[])) for m in rows]
 
 
 @app.websocket("/ws/conversation")

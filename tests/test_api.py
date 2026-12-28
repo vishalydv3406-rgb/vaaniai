@@ -226,3 +226,28 @@ def test_synthesis():
         with wave.open(io.BytesIO(r.content)) as f:
             assert f.getnframes()>500 and any(f.readframes(f.getnframes()))
     assert c.post(prefix+"/voice/synthesize",headers=a,json={"language":"xx","text":"test"}).status_code==422
+
+
+def test_opt_in_index(monkeypatch):
+    from ai import rag, models
+    def encode(text, query=False):
+        return [1.,0.]
+    monkeypatch.setattr(models, "hosted_vector", encode)
+    monkeypatch.setattr(rag, "hosted_vector", encode)
+    a = account()
+    f = {"file":("intro.txt",b"Library opens at nine")}
+    c.post(prefix+"/documents/upload?semantic=true",files=f,headers=a).raise_for_status()
+    hit = c.post(prefix+"/documents/search",headers=a,json={"text":"पुस्तकालय"}).json()[0]
+    assert hit["cosine"]==1 and hit["page"]==1
+
+
+def test_official_sources(monkeypatch):
+    from ai import agents
+    import httpx
+    monkeypatch.delenv("TAVILY_API_KEY",raising=False)
+    monkeypatch.setenv("tavily","fixture")
+    def search(*a,**k):
+        return httpx.Response(200,json={"results":[dict(url=url,content="summary",title="case") for url in
+            ["https://www.india.gov.in","https://example.org"]]})
+    monkeypatch.setattr(agents.httpx,"post",search)
+    assert [x["url"] for x in agents.web("services",True)]==["https://www.india.gov.in"]
