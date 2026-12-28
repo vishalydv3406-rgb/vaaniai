@@ -28,6 +28,8 @@ def retrieval():
     ]
     out = {}
     for mode in ("lexical", "hybrid"):
+        if mode == "hybrid" and not any(c["vector"] for c in chunks):
+            continue
         ranks = []
         lat = []
         for lang, q, answer in questions:

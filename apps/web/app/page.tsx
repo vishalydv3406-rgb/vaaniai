@@ -105,6 +105,7 @@ const icons = [
   Shield,
   AudioLines,
 ];
+import { deviceAnswer } from "./device";
 type Row = Record<string, any>;
 const defaults = {
   input: "auto",
@@ -220,18 +221,35 @@ function Workspace() {
   }, [prefs, todo, ready]);
   useEffect(() => {
     if (!auth) return;
-    const { data } = auth.auth.onAuthStateChange((_, s) =>
-      login(s?.user.email || ""),
-    );
+    const { data } = auth.auth.onAuthStateChange((event, s) => {
+      if (
+        event === "SIGNED_OUT" ||
+        (event === "SIGNED_IN" && signed !== s?.user.email)
+      ) {
+        abort.current?.abort();
+        abort.current = null;
+        show([]);
+        read([]);
+        store([]);
+        graph([]);
+        pick("");
+        write("");
+        setText("");
+      }
+      login(s?.user.email || "");
+    });
     return () => data.subscription.unsubscribe();
-  }, [h]);
+  }, [h, signed]);
   useEffect(() => {
     let active = true;
     if (!h) return;
     async function load() {
       if (docs) {
-        store(await call("/documents"));
-        graph(await call("/graph"));
+        const list = await call("/documents");
+        if (!active) return;
+        store(list);
+        const links = await call("/graph");
+        if (active) graph(links);
       }
       if (page === "Memory" || page === "History" || page === "Analytics") {
         const r = await call(
@@ -241,9 +259,10 @@ function Workspace() {
         );
         if (active) read(r);
       }
-      if (talk && !busy) {
+      if (talk && !busy && !messages.some((m) => m.agent === "On device")) {
         const r = await call("/items/message");
-        if (active) show(r.filter((x: Row) => x.room === room).reverse());
+        if (active && !abort.current)
+          show(r.filter((x: Row) => x.room === room).reverse());
       }
     }
     load().catch((e) => active && fail(e));
@@ -256,6 +275,7 @@ function Workspace() {
   }, [messages, busy]);
   function nav(p: string) {
     abort.current?.abort();
+    abort.current = null;
     voice.stop();
     warn("");
     toggle(false);
@@ -279,7 +299,8 @@ function Workspace() {
     voice.speak(s, code, prefs.rate, prefs.pitch, prefs.voice);
   }
   async function send(q = draft, custom?: string) {
-    if (!q.trim() || busy) return;
+    if (!q.trim() || busy || voice.state === "Listening") return;
+    voice.stop();
     const dest = home ? crypto.randomUUID() : room;
     if (home) {
       go("Assistant");
@@ -294,31 +315,57 @@ function Workspace() {
       prior = home ? [] : messages;
     show([...prior, msg]);
     try {
-      const body = await call(
-        "/chat/stream",
-        {
-          text: q,
-          mode:
-            custom ||
-            (translate ? mode : home || page === "Assistant" ? "Auto" : page),
-          language: langs[output],
-          room: dest,
-          document: doc,
-          style: prefs.style + " • " + prefs.level,
-        },
-        a.signal,
-      );
-      let buf = "";
-      for await (const part of body.pipeThrough(new TextDecoderStream())) {
-        buf += part;
-        const blocks = buf.split("\n\n");
-        buf = blocks.pop()!;
-        for (const b of blocks) {
-          if (!b.startsWith("data: ")) continue;
-          const e = JSON.parse(b.slice(6));
-          if (e.error) throw Error(e.error);
-          msg = { ...msg, ...e, answer: msg.answer + (e.delta || "") };
-          show([...prior, msg]);
+      const action =
+        custom ||
+        (translate ? mode : home || page === "Assistant" ? "Auto" : page);
+      if (
+        !h?.generation &&
+        (h || isError || !navigator.onLine) &&
+        ["Auto", "Study", "Translate"].includes(action)
+      ) {
+        const start = performance.now();
+        const answer = await deviceAnswer(
+          action,
+          input,
+          output,
+          q,
+          prefs.style,
+          prior,
+          a.signal,
+        );
+        msg = {
+          ...msg,
+          answer,
+          done: true,
+          agent: "On device",
+          ms: Math.round(performance.now() - start),
+        };
+        show([...prior, msg]);
+      } else {
+        const body = await call(
+          "/chat/stream",
+          {
+            text: q,
+            mode: action,
+            language: langs[output],
+            room: dest,
+            document: doc,
+            style: prefs.style + " • " + prefs.level,
+          },
+          a.signal,
+        );
+        let buf = "";
+        for await (const part of body.pipeThrough(new TextDecoderStream())) {
+          buf += part;
+          const blocks = buf.split("\n\n");
+          buf = blocks.pop()!;
+          for (const b of blocks) {
+            if (!b.startsWith("data: ")) continue;
+            const e = JSON.parse(b.slice(6));
+            if (e.error) throw Error(e.error);
+            msg = { ...msg, ...e, answer: msg.answer + (e.delta || "") };
+            show([...prior, msg]);
+          }
         }
       }
       if (!msg.done) throw Error("Response interrupted");
@@ -333,12 +380,13 @@ function Workspace() {
           prefs.hands && !translate ? () => voice.listen() : undefined,
         );
     } catch (e) {
-      if (!a.signal.aborted) {
-        fail(e);
+      if (!a.signal.aborted || abort.current === a) {
+        if (!a.signal.aborted) fail(e);
         write(q);
         show(prior);
       }
     } finally {
+      if (abort.current === a) abort.current = null;
       working(false);
     }
   }
@@ -427,6 +475,18 @@ function Workspace() {
   );
   const compose = (
     <div className="composer">
+      {(h?.generation === false || isError) && (
+        <small role="status">
+          {home ||
+          page === "Assistant" ||
+          page === "Study" ||
+          (translate && mode === "Translate")
+            ? "Server AI unavailable. Compatible browsers can answer on device. Device replies last until you leave this chat."
+            : docs
+              ? "Server AI unavailable. Use Search passages without AI."
+              : "This action needs a server model."}
+        </small>
+      )}
       <div className="row box">
         {mic}
         <textarea
@@ -1330,16 +1390,18 @@ function Workspace() {
                         >
                           Email link
                         </button>
-                        <button
-                          onClick={() =>
-                            auth?.auth.signInWithOAuth({
-                              provider: "google",
-                              options: { redirectTo: location.origin },
-                            })
-                          }
-                        >
-                          Google
-                        </button>
+                        {h?.google && (
+                          <button
+                            onClick={() =>
+                              auth?.auth.signInWithOAuth({
+                                provider: "google",
+                                options: { redirectTo: location.origin },
+                              })
+                            }
+                          >
+                            Google
+                          </button>
+                        )}
                       </>
                     )
                   ) : (
@@ -1383,6 +1445,10 @@ function Workspace() {
                         )
                           try {
                             await call("/data", undefined, undefined, "DELETE");
+                            store([]);
+                            graph([]);
+                            setText("");
+                            sessionStorage.removeItem("consent");
                             if (!signed) localStorage.removeItem("guest");
                             tasks([]);
                             setPrefs(defaults);

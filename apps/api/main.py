@@ -39,8 +39,10 @@ def limited(ip):
     q = windows[ip]
     while q and q[0] < now - 60:
         q.popleft()
+    if len(q) >= 90:
+        return True
     q.append(now)
-    return len(q) > 90
+    return False
 
 
 @app.middleware("http")
@@ -243,7 +245,9 @@ def events(a, u):
             if m["room"] == a.room
         ][0:3][::-1]
         memory = [m["text"] for m in db.rows(u, "memory", 5)]
-        sources = search(a, u) if a.mode == "Documents" else []
+        sources = []
+        if a.mode == "Documents":
+            sources = rag.retrieve(a.text, chunks(u, a.document), models.generate)
         for e in agents.answer(a, sources, history, memory):
             if "delta" in e:
                 if ttft is None:

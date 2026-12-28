@@ -48,16 +48,28 @@ export const useUI = create<{ page: string; go: (page: string) => void }>(
   (set) => ({ page: "Home", go: (page) => set({ page }) }),
 );
 export const api =
-  (process.env.NEXT_PUBLIC_API || (process.env.NODE_ENV==="production"?"https://vaaniai-api.onrender.com":"http://localhost:8000")) + "/api/v1";
+  (process.env.NEXT_PUBLIC_API ||
+    (process.env.NODE_ENV === "production"
+      ? "https://vaaniai-api.onrender.com"
+      : "http://localhost:8000")) + "/api/v1";
 export let auth: SupabaseClient | undefined;
 export async function health() {
   const r = await fetch(api + "/health", {
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(75000),
   });
   if (!r.ok) throw Error("Service unavailable");
   const h = await r.json();
   if (!auth && h.url && h.publishable)
     auth = createClient(h.url, h.publishable);
+  if (auth) {
+    const config = await fetch(h.url + "/auth/v1/settings", {
+      headers: { apikey: h.publishable },
+      signal: AbortSignal.timeout(5000),
+    })
+      .then((r) => r.json())
+      .catch(() => null);
+    h.google = config?.external?.google === true;
+  }
   return h;
 }
 let pending: Promise<string> | undefined;

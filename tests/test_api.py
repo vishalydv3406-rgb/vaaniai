@@ -2,6 +2,7 @@ import os, tempfile
 
 os.environ["DATABASE_URL"] = "sqlite:///" + tempfile.mkdtemp() + "/test.db"
 for k in (
+    "VAANI_DB_ACCESS",
     "WHISPER_MODEL",
     "LOCAL_MODEL",
     "GEMINI_API_KEY",
@@ -157,3 +158,33 @@ def test_sse(monkeypatch):
         '"error"'
         in c.post(prefix + "/chat/stream", headers=account(), json={"text": "hi"}).text
     )
+
+
+def test_rewrite_and_fallback():
+    from ai.rag import retrieve
+    docs = [dict(name="notes", text="Networks route packets", page=7)]
+    assert retrieve("नेटवर्क", docs, lambda *a: iter(["networks"]))[0]["page"] == 7
+
+    def offline(*args):
+        raise TimeoutError()
+
+    assert retrieve("packets", docs, offline)[0]["id"] == 1
+    assert not retrieve("biology", docs, offline)
+
+
+def test_summary_sampling():
+    from ai.rag import retrieve
+    docs = [dict(name="book", page=i, text=str(i)) for i in range(1, 21)]
+    hits = retrieve("Summarize this book", docs)
+    assert len(hits) == 6 and hits[0]["page"] == 1 and hits[-1]["page"] == 20
+    assert all(h["sample"] for h in hits)
+
+
+def test_plain_search_is_private(monkeypatch):
+    from ai import models
+    monkeypatch.setattr(models, "generate", lambda *a: pytest.fail("LLM called"))
+    h = account()
+    c.post(prefix + "/documents/upload", headers=h,
+           files={"file": ("note.txt", b"Networks route packets")}).raise_for_status()
+    result = c.post(prefix + "/documents/search", headers=h, json={"text":"packets"})
+    assert result.json()[0]["name"] == "note.txt"

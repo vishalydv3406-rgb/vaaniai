@@ -135,3 +135,28 @@ def graph(chunks):
                 if a < b:
                     edges[a, b] += 1
     return [dict(a=a, b=b, weight=w) for (a, b), w in edges.most_common(20)]
+
+
+def retrieve(question, passages, generate=None):
+    """Expand only generative requests. Plain search never calls a language model."""
+    if not passages:
+        return []
+    if re.search(r"\b(summari[sz]e|summary|overview|सारांश|சுருக்கம்)\b", question, re.I):
+        # Spread a bounded sample across the source instead of ranking "summary".
+        n = min(6, len(passages))
+        return [
+            dict(id=i + 1, sample=True, **{k: p[k] for k in ("name", "page", "text")})
+            for i in range(n)
+            for p in [passages[round(i * (len(passages) - 1) / max(1, n - 1))]]
+        ]
+    if generate and not any(c.get("vector") for c in passages):
+        try:
+            extra = "".join(generate(
+                "Extract up to eight search keywords. Include English equivalents and "
+                "synonyms in the original language. Return keywords only, no answer.",
+                question[:800], 96
+            ))
+            question += " " + extra[:320]
+        except Exception:
+            pass  # Original-language lexical search remains available.
+    return search(question, passages)
