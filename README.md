@@ -2,7 +2,7 @@
 
 **Speak your language. Get things done.** A voice and text workspace for Indian languages, study materials and two-person translation.
 
-[API health](https://vaaniai-api.onrender.com/api/v1/health) · [Interactive API](https://vaaniai-api.onrender.com/docs) · [Mobile screenshot](docs/mobile.jpg) · [Security](SECURITY.md)
+[Open VaaniAI](https://vaaniai-virid.vercel.app) · [API health](https://vaaniai-api.onrender.com/api/v1/health) · [Interactive API](https://vaaniai-api.onrender.com/docs) · [Mobile screenshot](docs/mobile.jpg) · [Security](SECURITY.md)
 
 ![VaaniAI desktop in Chromium](docs/desktop.jpg)
 
