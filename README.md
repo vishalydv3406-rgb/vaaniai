@@ -150,7 +150,9 @@ Deploy apps/web as Next.js on Vercel and the root Dockerfile on Render. Set NEXT
 
 The table records the original routing and lexical baseline. Subsequent live tests returned an English answer about FIFO and translated a Hindi travel question into Tamil. The local API suite verified a non-silent WAV for each of English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Urdu, Odia, Assamese, Nepali, Konkani and Sindhi. This does not establish pronunciation quality.
 
-Browser recognition defaults to en-IN for automatic input. Choose an explicit spoken language when possible. Voice availability depends on the device.
+For live microphone text, choose a specific input language. Compatible browsers can show interim words while listening. Browser recognition may use a remote browser service. Successful recognition skips the VaaniAI audio upload. If live recognition is unavailable or fails, the buffered recording can go to the configured transcription server. Permission refusals stop recognition. Turn off **Live microphone recognition** under Settings to prefer server transcription. Local Whisper takes priority when selected.
+
+Auto detect uses server transcription when available, otherwise browser recognition defaults to en-IN. File uploads still use the server or local Whisper. The microphone checks for 850 ms of silence after speech. Cancel transcription discards late results and does not trigger hands-free sending.
 
 ## Reproduce the checks
 

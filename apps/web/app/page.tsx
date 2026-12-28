@@ -119,6 +119,7 @@ const defaults = {
   textOnly: false,
   local: false,
   whisper: false,
+  liveMic: true,
   profile: "",
 };
 function Lang({
@@ -224,6 +225,7 @@ function Workspace() {
     write,
     warn,
     prefs.whisper,
+    prefs.liveMic,
     h?.voices || [],
     report,
   );
@@ -661,7 +663,7 @@ function Workspace() {
       last.current = true;
     else if (last.current && voice.state === "Idle") {
       last.current = false;
-      if (matches.length) return;
+      if (!voice.completed.current || matches.length) return;
       const target = routeCommand(draft, modes);
       if (prefs.hands && target && !error) nav(target);
       else if (prefs.hands && draft && talk && !error) send();
@@ -815,7 +817,11 @@ function Workspace() {
   const mic = (
     <button
       aria-label={
-        status === "Listening" ? "Stop recording" : "Start microphone"
+        status === "Transcribing"
+          ? "Cancel transcription"
+          : status === "Listening"
+            ? "Stop recording"
+            : "Start microphone"
       }
       className={"mic " + (status === "Listening" ? "on" : "")}
       onClick={() => {
@@ -824,7 +830,11 @@ function Workspace() {
       }}
       disabled={busy}
     >
-      {status === "Listening" ? <Square /> : <Mic />}
+      {status === "Listening" || status === "Transcribing" ? (
+        <Square />
+      ) : (
+        <Mic />
+      )}
     </button>
   );
   const tools = (
@@ -863,6 +873,16 @@ function Workspace() {
   const compose = (
     <div className="composer">
       {progress && <small role="status">{progress}</small>}
+      {!prefs.textOnly &&
+        !prefs.whisper &&
+        prefs.liveMic &&
+        input === "auto" &&
+        status === "Idle" &&
+        !draft && (
+          <small>
+            For live dictation, choose a language instead of Auto detect.
+          </small>
+        )}
       {prefs.local && !docs && !["Government", "Research"].includes(page) && (
         <small>Device model · Qwen 0.5B · replies stay in this view</small>
       )}
@@ -2079,6 +2099,22 @@ function Workspace() {
                     />{" "}
                     Transcribe recordings locally with Whisper Tiny
                   </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={prefs.liveMic}
+                      disabled={prefs.whisper}
+                      onChange={(e) => set({ liveMic: e.target.checked })}
+                    />{" "}
+                    Live microphone recognition for selected languages
+                  </label>
+                  <small>
+                    Choose a spoken language for live text on supported
+                    browsers. Your browser may use its speech service. If
+                    recognition fails, the server can transcribe the recording.
+                    Auto detect uses the server when available. Local Whisper
+                    takes priority.
+                  </small>
                 </section>
                 <h3>Language support</h3>
                 <p>

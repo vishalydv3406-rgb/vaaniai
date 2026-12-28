@@ -383,6 +383,98 @@ try {
     console.log(width, "passed");
     await context.close();
   }
+  // Simulate recognition events with a real MediaRecorder, without external speech calls.
+  {
+    const p = await browser.newPage();
+    p.setDefaultTimeout(10000);
+    p.on("dialog", (d) => d.accept());
+    let uploads = 0,
+      chats = 0;
+    await p.route("**/api/v1/health", (r) =>
+      r.fulfill({ json: { speech: true, voices: [], generation: true } }),
+    );
+    await p.route("**/api/v1/chat/**", (r) => {
+      chats++;
+      return r.abort();
+    });
+    await p.route("**/api/v1/voice/transcribe**", async (r) => {
+      uploads++;
+      if (uploads === 2)
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+
+      await r.fulfill({ json: { text: "कल server transcript" } });
+    });
+    await p.addInitScript(() => {
+      localStorage.setItem(
+        "settings",
+        JSON.stringify({ input: "hi", hands: true }),
+      );
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = new AudioContext(),
+          dest = c.createMediaStreamDestination(),
+          tone = c.createOscillator();
+        tone.connect(dest);
+        tone.start();
+        tone.stop(c.currentTime + 0.35);
+        return dest.stream;
+      };
+      window.SpeechRecognition = class {
+        start() {
+          window.rec = this;
+        }
+        stop() {
+          this.onend?.();
+        }
+      };
+    });
+    await p.goto("http://localhost:3000", { waitUntil: "networkidle" });
+    const btn = (name) => p.getByRole("button", { name, exact: true }).first();
+    await btn("Start Free Trial").click();
+    const field = p.getByLabel("Message", { exact: true });
+    await btn("Start microphone").click();
+    await p.waitForFunction(() => window.rec?.lang === "hi-IN");
+    await p.evaluate(() =>
+      window.rec.onresult({
+        results: [Object.assign([{ transcript: "कल" }], { isFinal: false })],
+      }),
+    );
+    await btn("Stop recording").waitFor();
+    assert.equal(await field.inputValue(), "कल");
+    await p.evaluate(() =>
+      window.rec.onresult({
+        results: [
+          Object.assign([{ transcript: "कल मिलेंगे" }], { isFinal: true }),
+        ],
+      }),
+    );
+    await btn("Start microphone").waitFor();
+    assert.equal(await field.inputValue(), "कल मिलेंगे");
+    assert.equal(uploads, 0);
+    await p.evaluate(() => {
+      window.rec = null;
+    });
+    await btn("Start microphone").click();
+    await p.waitForFunction(() => window.rec);
+    await p.evaluate(() => window.rec.onerror({ error: "network" }));
+    await p.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Message"]')?.value ===
+        "कल server transcript",
+    );
+    assert.equal(uploads, 1);
+    await field.fill("unfinished draft");
+    await btn("Start microphone").click();
+    await btn("Stop recording").waitFor();
+    await p.waitForTimeout(200);
+    await btn("Stop recording").click();
+    await btn("Cancel transcription").click();
+    await btn("Start microphone").waitFor();
+    await p.waitForTimeout(1100);
+    assert.equal(await field.inputValue(), "unfinished draft");
+    assert.equal(chats, 0);
+    await p.close();
+    console.log("Live interim, final and buffered fallback passed");
+  }
 } finally {
   await browser.close();
 }

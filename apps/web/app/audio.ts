@@ -7,10 +7,12 @@ export function useVoice(
   transcript: (text: string) => void,
   error: (s: string) => void,
   local: boolean,
+  preferLive: boolean,
   available: string[],
   progress: (s: string) => void,
 ) {
-  const level = useRef(0),
+  const completed = useRef(false),
+    level = useRef(0),
     end = useRef<(() => void) | null>(null),
     generation = useRef(0);
   const [state, set] = useState("Idle"),
@@ -112,6 +114,7 @@ export function useVoice(
     }
   }
   function stop() {
+    completed.current = false;
     generation.current++;
     end.current?.();
     end.current = null;
@@ -192,22 +195,42 @@ export function useVoice(
       return;
     }
     set("Transcribing");
+    const started = performance.now();
+    const tick = () =>
+      progress(
+        "Transcribing · " +
+          Math.floor((performance.now() - started) / 1000) +
+          "s",
+      );
+    const clock = local ? undefined : setInterval(tick, 1000);
+    if (!local) tick();
     const f = new FormData();
     f.append("file", file, name);
     try {
       const controller = new AbortController();
-      end.current = () => controller.abort();
+      end.current = () => {
+        clearInterval(clock);
+        progress("");
+        controller.abort();
+      };
       const r = local
         ? { text: await localSpeech(file, lang, controller.signal, progress) }
         : await call("/voice/transcribe?lang=" + lang, f, controller.signal);
       if (id === generation.current) {
         set("Idle");
+        completed.current = true;
         transcript(r.text);
       }
     } catch (e) {
       if (id === generation.current) {
         set("Idle");
         error((e as Error).message);
+      }
+    } finally {
+      clearInterval(clock);
+      if (id === generation.current) {
+        end.current = null;
+        progress("");
       }
     }
   }
@@ -229,7 +252,7 @@ export function useVoice(
     if (!consent) {
       if (
         !confirm(
-          "Record speech for transcription? Get consent from everyone present. Audio may reach your browser’s speech service or the configured AI provider. VaaniAI does not save recordings.",
+          "Record speech for transcription? Get consent from everyone present. Your browser may use its speech service. If live recognition fails, the configured provider may receive the recording. VaaniAI does not save recordings.",
         )
       )
         return;
@@ -286,7 +309,7 @@ export function useVoice(
         const now = performance.now();
         if (rms > 0.026) last = now;
         if (
-          (last && now - last > 1550) ||
+          (last && now - last > 850) ||
           now - start > 60000 ||
           (!last && now - start > 9000)
         ) {
@@ -298,56 +321,131 @@ export function useVoice(
       const Recognition =
         (window as any).SpeechRecognition ||
         (window as any).webkitSpeechRecognition;
-      if (server || local || !Recognition) {
-        if (!server && !local)
-          throw Error(
-            "No speech recognizer. Use text or connect a speech provider.",
-          );
-        const rec = new MediaRecorder(media),
-          parts: Blob[] = [];
-        rec.ondataavailable = (e) => parts.push(e.data);
-        rec.onstop = () => {
-          cleanup();
-          if (id !== generation.current) return;
-          if (!last) {
-            set("Idle");
-            error("No speech detected. Tap to retry.");
-            return;
+      const live =
+        !local && Recognition && (!server || (preferLive && lang !== "auto"));
+      if (!live && !server && !local)
+        throw Error(
+          "No speech recognizer. Use text or connect a speech provider.",
+        );
+      // Buffer only for fallback. Never send a recording after a successful live result.
+      const parts: Blob[] = [];
+      let rec: MediaRecorder | undefined;
+      if (server || local) {
+        try {
+          rec = new MediaRecorder(media, { audioBitsPerSecond: 48000 });
+          rec.ondataavailable = (e) => parts.push(e.data);
+          rec.start();
+        } catch (e) {
+          rec = undefined;
+          if (!live) throw e;
+        }
+      }
+      let done = false,
+        timer: ReturnType<typeof setTimeout> | undefined;
+      let r: any,
+        finalText = "";
+      function finish(useRecording: boolean, message = "") {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        if (r) {
+          r.onresult = r.onend = r.onerror = null;
+          try {
+            r.abort?.();
+          } catch {}
+        }
+        const current = id === generation.current;
+        const fallback =
+          current && useRecording && rec && rec.state !== "inactive" && last;
+        if (rec && rec.state !== "inactive") {
+          const mime = rec.mimeType;
+          if (fallback) {
+            set("Transcribing");
+            rec.onstop = () => {
+              if (id === generation.current)
+                void upload(
+                  new Blob(parts, { type: mime }),
+                  mime.includes("mp4") ? "voice.m4a" : "voice.webm",
+                  id,
+                );
+            };
           }
-          upload(
-            new Blob(parts, { type: rec.mimeType }),
-            rec.mimeType.includes("mp4") ? "voice.m4a" : "voice.webm",
-            id,
-          );
-        };
-        end.current = () => {
-          if (rec.state !== "inactive") rec.stop();
-        };
-        rec.start();
-      } else {
-        const r = new Recognition();
-        r.lang = (lang === "auto" ? "en" : lang) + "-IN";
-        r.interimResults = true;
-        let text = "";
-        r.onresult = (e: any) => {
-          text = Array.from(e.results)
-            .map((v: any) => v[0].transcript)
-            .join(" ");
-          if (id === generation.current) transcript(text);
-        };
-        r.onerror = () => {
-          if (id === generation.current)
-            error("Recognition failed. Retry or type your question.");
-        };
-        r.onend = () => {
-          cleanup();
-          if (id === generation.current) set("Idle");
-        };
-        r.start();
-        end.current = () => r.stop();
+          rec.stop();
+        }
+        cleanup();
+        if (!current || fallback) return;
+        set("Idle");
+        if (finalText && !useRecording) {
+          completed.current = true;
+          transcript(finalText);
+        } else error(message || "No speech detected. Tap to retry.");
       }
       set("Listening");
-      meter();
+      if (live) {
+        const stopLive = () => {
+          if (id !== generation.current) return finish(false);
+          if (timer || done) return;
+          timer = setTimeout(
+            () =>
+              finish(
+                !finalText,
+                "Live recognition timed out. Retry or use server transcription.",
+              ),
+            1500,
+          );
+          try {
+            r.stop();
+          } catch {
+            finish(!finalText);
+          }
+        };
+        end.current = stopLive;
+        try {
+          r = new Recognition();
+          r.lang = (lang === "auto" ? "en" : lang) + "-IN";
+          r.interimResults = true;
+          r.onresult = (e: any) => {
+            if (id !== generation.current || done) return;
+            const results = Array.from(e.results) as any[];
+            const text = results
+              .map((v) => v[0].transcript)
+              .join(" ")
+              .trim();
+            if (text) transcript(text);
+            if (text && results.every((v) => v.isFinal === true)) {
+              finalText = text;
+              finish(false);
+            }
+          };
+          r.onend = () => finish(!finalText);
+          r.onerror = (e: any) => {
+            if (
+              e.error === "not-allowed" ||
+              e.error === "service-not-allowed"
+            ) {
+              finalText = "";
+              finish(
+                false,
+                "Live recognition is blocked. Check microphone permissions or disable live recognition in Settings.",
+              );
+            } else if (rec && id === generation.current && !timer) {
+              // Keep recording through network or unsupported-language errors.
+              r.onend = r.onerror = r.onresult = null;
+              end.current = () => finish(true);
+            } else
+              finish(
+                !finalText,
+                "Recognition failed. Retry or choose a different language.",
+              );
+          };
+          r.start();
+        } catch {
+          if (!rec) return finish(true, "Live recognition unavailable.");
+          end.current = () => finish(true);
+        }
+      } else end.current = () => finish(true);
+      if (!done) meter();
     } catch (e) {
       cleanup();
       if (id !== generation.current) return;
@@ -361,6 +459,7 @@ export function useVoice(
   }
   return {
     state,
+    completed,
     level,
     listen,
     stop,
