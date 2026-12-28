@@ -31,10 +31,18 @@ try {
         ),
       );
     await fits();
+    assert(
+      await p
+        .locator("h1")
+        .evaluate(
+          (el) => el.clientHeight > 130 && el.scrollWidth <= el.clientWidth + 3,
+        ),
+      "Headline size or overflow",
+    );
     await p.screenshot({
       path: "../../docs/" + (width === 390 ? "mobile" : "desktop") + ".jpg",
       quality: 85,
-      fullPage: true,
+      fullPage: false,
     });
     const result = await new AxeBuilder({ page: p })
       .withTags(["wcag2a", "wcag2aa"])
@@ -61,10 +69,17 @@ try {
       ),
       "Local inference worker did not initialize",
     );
-    await button("Start speaking").click();
+    if (width === 390) await button("Navigation menu").click();
+    await p.getByRole("navigation").getByText("Languages").click();
+    await p.locator("#languages button[title^='Hindi']").click();
+    assert.equal(await p.getByLabel("Spoken language").inputValue(), "hi");
+    await p.getByLabel("Spoken language").selectOption("auto");
+    await button("Compare two PDFs").click();
+    await p.getByText("Documents agent").waitFor();
+    await button("Start Speaking").click();
     await p.locator("main").getByRole("alert").waitFor({ timeout: 15000 });
     await button("Dismiss").click();
-    await button("Open app").click();
+    await button("Start Free Trial").click();
     await p.getByLabel("Message", { exact: true }).fill("Hello");
     await fits();
     await button("Translate").click();
@@ -78,7 +93,7 @@ try {
     await button("Add").click();
     await p.getByText("Read chapter 2").waitFor();
     await p.reload({ waitUntil: "networkidle" });
-    await button("Open app").click();
+    await button("Start Free Trial").click();
     await button("Tasks").click();
     await p.getByText("Read chapter 2").waitFor();
     await p.getByLabel("Reminder", { exact: true }).fill("Test scheduled task");
@@ -110,7 +125,7 @@ try {
     await p.evaluate(() => navigator.serviceWorker.ready);
     await context.setOffline(true);
     await p.reload({ waitUntil: "domcontentloaded" });
-    await button("Open app").click();
+    await button("Start Free Trial").click();
     if (width === 390) await button("Menu").click();
     await button("History").click();
     await p.getByText(/Saved on this device · 1/).click();

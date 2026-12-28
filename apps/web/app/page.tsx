@@ -5,7 +5,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { motion } from "framer-motion";
+import Landing from "./landing";
 import {
   Mic,
   ArrowUpRight,
@@ -66,36 +66,6 @@ import {
 import { useVoice } from "./audio";
 import Orb from "./orb";
 const client = new QueryClient();
-const cards = [
-  {
-    page: "Translate",
-    title: "Live translator",
-    desc: "Take turns speaking in two languages.",
-    icon: Languages,
-    color: "#62e2ee",
-  },
-  {
-    page: "Documents",
-    title: "Ask your files",
-    desc: "Find answers with source passages.",
-    icon: FileText,
-    color: "#b79cff",
-  },
-  {
-    page: "Study",
-    title: "Study companion",
-    desc: "Break down a topic or take a quiz.",
-    icon: GraduationCap,
-    color: "#ffb88c",
-  },
-  {
-    page: "Tasks",
-    title: "Tasks & notes",
-    desc: "Keep your day in order.",
-    icon: CheckCheck,
-    color: "#79e7bb",
-  },
-];
 const icons = [
   AudioLines,
   Languages,
@@ -322,6 +292,12 @@ function Workspace() {
     if (busy) bottom.current?.scrollIntoView({ block: "nearest" });
   }, [messages, busy]);
   function nav(p: string) {
+    window.scrollTo(0, 0);
+    if (
+      p === "Translate" &&
+      (prefs.input === "auto" ? "hi" : prefs.input) === prefs.output
+    )
+      set({ output: prefs.output === "en" ? "hi" : "en" });
     abort.current?.abort();
     abort.current = null;
     voice.stop();
@@ -698,6 +674,36 @@ function Workspace() {
       </div>
     </div>
   );
+  if (home)
+    return (
+      <Landing
+        go={(p, q) => {
+          nav(p);
+          if (q) write(q);
+        }}
+        listen={() => {
+          warn("");
+          void voice.listen();
+        }}
+        state={status}
+        level={voice.level}
+        input={prefs.input}
+        setInput={(v) =>
+          set({ input: v, ...(v !== "auto" ? { output: v } : {}) })
+        }
+        draft={draft}
+        write={write}
+        send={() => {
+          void send();
+          window.scrollTo(0, 0);
+        }}
+        stop={voice.stop}
+        play={play}
+        error={error}
+        dismiss={() => warn("")}
+        progress={progress}
+      />
+    );
   const metrics = reading.map((x) => x.ms).sort((a, b) => a - b);
   return (
     <div
@@ -806,1046 +812,915 @@ function Workspace() {
             </button>
           </div>
         )}
-        {home ? (
-          <>
-            <section className="hero">
-              <div className="copy">
-                <div className="eyebrow">
-                  <i />
-                  Multilingual voice assistant
-                </div>
-                <h1>
-                  One voice.
-                  <br />
-                  <span>Many languages.</span>
-                </h1>
-                <p>
-                  Ask, learn, translate and get things done in the language that
-                  feels most natural to you.
-                </p>
-                <div className="row ctas">
+        <div className="workspace">
+          {!full && (
+            <div className="sidebar">
+              {modes.map((p, i) => {
+                const Icon = icons[i];
+                return (
                   <button
-                    className="primary"
-                    onClick={() => {
-                      warn("");
-                      voice.listen();
-                    }}
+                    className={page === p ? "chosen" : ""}
+                    key={p}
+                    onClick={() => nav(p)}
                   >
-                    {status === "Listening" ? <Square /> : <Mic />}
-                    {status === "Idle"
-                      ? "Start speaking"
-                      : status === "Listening"
-                        ? "Stop recording"
-                        : status}
+                    <Icon size={17} />
+                    {p}
                   </button>
-                  <button className="outline" onClick={() => nav("Assistant")}>
-                    <MessagesSquare />
-                    Type a message
-                  </button>
-                </div>
-                <div className="row selector">
-                  <Globe2 size={17} />{" "}
-                  <Lang
-                    auto
-                    label="Spoken language"
-                    value={prefs.input}
-                    onChange={(v) => set({ input: v })}
-                  />
-                  <span>·</span>
-                  <button onClick={() => nav("Settings")}>
-                    Language support <ArrowRight size={14} />
-                  </button>
-                </div>
-                {draft && (
-                  <div className="row">
-                    <textarea
-                      aria-label="Transcript"
-                      value={draft}
-                      onChange={(e) => write(e.target.value)}
-                    />
-                    <button
-                      className="send"
-                      aria-label="Send transcript"
-                      onClick={() => send()}
-                    >
-                      <ArrowUp />
-                    </button>
-                  </div>
-                )}
-              </div>
-              <button
-                className="art"
-                aria-label="Voice orb"
-                onClick={() => voice.listen()}
-              >
-                <Orb state={error ? "Error" : status} level={voice.level} />
-                {["नमस्ते", "வணக்கம்", "Hello", "నమస్కారం"].map((s, i) => (
-                  <span key={s} className={"tag t" + i}>
-                    {s}
-                  </span>
-                ))}
-              </button>
-            </section>
-            <div className="row explore">
-              <h2>Explore Vaani</h2>
-              <i />
-              <button onClick={() => toggle(true)}>
-                All tools <ArrowRight size={16} />
-              </button>
+                );
+              })}
             </div>
-            <section className="cards">
-              {cards.map(({ page, title, desc, icon: Icon, color }) => (
-                <motion.button
-                  whileHover={{ y: -4 }}
-                  className="card"
-                  key={page}
-                  onClick={() => nav(page)}
-                >
-                  <div className="row">
-                    <Icon style={{ color }} />
-                    <ArrowUpRight />
-                  </div>
-                  <strong>{title}</strong>
-                  <small>{desc}</small>
-                </motion.button>
-              ))}
-            </section>
-            <footer className="row wrap">
-              Speak your language. Get things done.
-              <button onClick={() => nav("About")}>Architecture</button>
-              <button onClick={() => nav("Privacy")}>Privacy</button>
-              <a href="https://github.com/vishalydv3406-rgb/vaaniai">
-                GitHub ↗
-              </a>
-            </footer>
-          </>
-        ) : (
-          <div className="workspace">
-            {!full && (
-              <div className="sidebar">
-                {modes.map((p, i) => {
-                  const Icon = icons[i];
-                  return (
-                    <button
-                      className={page === p ? "chosen" : ""}
-                      key={p}
-                      onClick={() => nav(p)}
-                    >
-                      <Icon size={17} />
-                      {p}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            <section className="panel">
-              <div className="row wrap top">
-                <h2>{page}</h2>
-                {talk && (
-                  <>
-                    <button
-                      aria-label="New conversation"
-                      onClick={() => {
-                        show([]);
-                        change(crypto.randomUUID());
-                        write("");
-                      }}
-                    >
-                      <Plus />
-                    </button>
-                    <button aria-label="Fullscreen" onClick={() => zoom(!full)}>
-                      {full ? <Minimize /> : <Maximize />}
-                    </button>
-                    {tools}
-                  </>
-                )}
-              </div>
-              {isError && (
-                <p>
-                  API offline. Device tasks and saved phrases remain available.
-                </p>
-              )}
+          )}
+          <section className="panel">
+            <div className="row wrap top">
+              <h2>{page}</h2>
               {talk && (
                 <>
-                  {translate && (
-                    <>
-                      <Phrases play={play} />
-                      <div className="split">
-                        {[source, prefs.output].map((l, i) => (
-                          <article
-                            key={i}
-                            className={+turn === i ? "chosen" : ""}
-                          >
-                            <strong>
-                              Speaker {i ? "B" : "A"} · {langs[l]}
-                            </strong>
-                            <p dir="auto">
-                              {messages.length
-                                ? +turn === i
-                                  ? messages.at(-1)?.answer
-                                  : messages.at(-1)?.question
-                                : +turn === i
-                                  ? "Your turn"
-                                  : "Waiting for a turn"}
-                            </p>
-                          </article>
-                        ))}
-                      </div>
-                      <div className="row wrap">
-                        <select
-                          aria-label="Translation action"
-                          value={mode}
-                          onChange={(e) => select(e.target.value)}
-                        >
-                          {["Translate", "Transliterate", "Rewrite"].map(
-                            (x) => (
-                              <option key={x}>{x}</option>
-                            ),
-                          )}
-                        </select>
-                        <button onClick={() => download(messages)}>
-                          Export turns
-                        </button>
-                        <button
-                          onClick={() =>
-                            write("Where is the nearest train station?")
-                          }
-                        >
-                          Station directions
-                        </button>
-                      </div>
-                    </>
-                  )}
-                  {docs && (
-                    <>
-                      <button
-                        className="outline"
-                        onClick={() => file.current?.click()}
-                      >
-                        <Plus />
-                        Upload document
-                      </button>
-                      <p>
-                        PDF, DOCX, TXT, CSV, Markdown or images · 6 MB each.{" "}
-                        {h?.dense || files.some((f) => f.dense)
-                          ? "Hybrid search available"
-                          : "Keyword search"}
-                      </p>
-                      {files.map((x) => (
-                        <div className="row" key={x.id}>
-                          <button
-                            className={doc === x.id ? "chosen" : ""}
-                            onClick={() => pick(doc === x.id ? "" : x.id)}
-                          >
-                            {x.name} · {x.count} passages{" "}
-                            {x.dense ? "· Indexed vectors" : ""}
-                          </button>
-                          <button
-                            aria-label="Delete file"
-                            onClick={() => remove(x.id)}
-                          >
-                            <Trash2 />
-                          </button>
-                        </div>
-                      ))}
-                      {h?.hosted && !h?.dense && (
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={semantic}
-                            onChange={(e) => indexDense(e.target.checked)}
-                          />{" "}
-                          Use Gemini embeddings for new files · up to 12
-                          passages
-                        </label>
-                      )}
-                      {edges.length > 0 && (
-                        <details>
-                          <summary>Concept links · shared passages</summary>
-                          <Graph edges={edges} write={write} />
-                          <div className="row wrap">
-                            {edges.map(({ a, b, weight }, i) => (
-                              <button
-                                className="outline"
-                                key={i}
-                                onClick={() => write(a + " " + b)}
-                              >
-                                {a} ↔ {b} ({weight})
-                              </button>
-                            ))}
-                          </div>
-                        </details>
-                      )}
-                      <button
-                        onClick={() =>
-                          call("/documents/search", {
-                            text: draft,
-                            document: doc,
-                          })
-                            .then((r) =>
-                              show([
-                                {
-                                  question: draft,
-                                  answer: r.length
-                                    ? "Matching passages"
-                                    : "No matches",
-                                  sources: r,
-                                },
-                              ]),
-                            )
-                            .catch(fail)
-                        }
-                        disabled={!draft.trim()}
-                      >
-                        Search passages without AI
-                      </button>
-                    </>
-                  )}
-                  {["Lecture", "Meeting"].includes(page) && (
-                    <p>
-                      Upload up to 5 minutes of audio, review the transcript,
-                      then send it for{" "}
-                      {page === "Lecture"
-                        ? "notes and practice questions"
-                        : "decisions and action items"}
-                      .
-                    </p>
-                  )}
-                  {["Research", "Government"].includes(page) && (
-                    <p>
-                      {h?.research
-                        ? "Submitting sends your query to Tavily for source retrieval."
-                        : "Web search requires a server-side Tavily key."}
-                    </p>
-                  )}
-                  {!messages.length && !translate && !docs && (
-                    <div className="empty">
-                      <Orb state={status} level={voice.level} />
-                      <h2>
-                        {status === "Idle"
-                          ? "What’s on your mind?"
-                          : status + "…"}
-                      </h2>
-                      <div className="row wrap">
-                        {[
-                          "Explain dynamic programming",
-                          "Kal mera interview hai, help me prepare.",
-                          "Quiz me on databases",
-                        ].map((q) => (
-                          <button
-                            key={q}
-                            className="outline"
-                            onClick={() => {
-                              write(q);
-                              field.current?.focus();
-                            }}
-                          >
-                            {q}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {messages.map((x, i) => (
-                    <article className="message" key={i}>
-                      <div className="question" dir="auto">
-                        {x.question}
-                      </div>
-                      <small>
-                        {x.agent || "Routing"} · {x.language}{" "}
-                        {x.ms && " · " + x.ms + " ms"}
-                      </small>
-                      <div className="reply" dir="auto">
-                        {x.answer || "…"}
-                      </div>
-                      {x.sources?.map((s: Row) => (
-                        <details key={s.id}>
-                          <summary>
-                            [{s.id}] {s.name}{" "}
-                            {s.page ? "· p. " + s.page : s.date}
-                          </summary>
-                          {s.url && (
-                            <a href={s.url} target="_blank" rel="noreferrer">
-                              Visit source ↗
-                            </a>
-                          )}
-                          <blockquote dir="auto">
-                            {s.text
-                              .split(/(\s+)/)
-                              .map((part: string, i: number) =>
-                                part.length > 2 &&
-                                x.question
-                                  .toLocaleLowerCase()
-                                  .includes(part.toLocaleLowerCase()) ? (
-                                  <mark key={i}>{part}</mark>
-                                ) : (
-                                  part
-                                ),
-                              )}
-                          </blockquote>
-                          {typeof s.cosine === "number" && (
-                            <small>
-                              Cosine similarity {s.cosine.toFixed(3)}
-                            </small>
-                          )}
-                        </details>
-                      ))}
-                      <small>
-                        {x.cache ? "Cached translation · " : ""}
-                        {x.verification}
-                      </small>
-                      {x.trace && <small>{x.trace.join(" → ")}</small>}
-                      <div className="row wrap">
-                        <button
-                          onClick={() =>
-                            play(
-                              x.answer,
-                              Object.keys(langs).find(
-                                (k) => langs[k] === x.language,
-                              ),
-                            )
-                          }
-                        >
-                          <Volume2 size={16} />
-                          Play
-                        </button>
-                        <button
-                          onClick={() =>
-                            navigator.clipboard.writeText(x.answer).catch(fail)
-                          }
-                        >
-                          <Copy size={16} />
-                          Copy
-                        </button>
-                        {x.answer &&
-                          x.answer.length <= 1500 &&
-                          h?.voices?.includes(
-                            Object.keys(langs).find(
-                              (k) => langs[k] === x.language,
-                            ),
-                          ) && (
-                            <button
-                              onClick={() =>
-                                voice.render(
-                                  x.answer,
-                                  Object.keys(langs).find(
-                                    (k) => langs[k] === x.language,
-                                  )!,
-                                  prefs.rate,
-                                  prefs.pitch,
-                                  true,
-                                )
-                              }
-                            >
-                              Download WAV
-                            </button>
-                          )}
-                        {x.id &&
-                          (feedback.includes(x.id) ? (
-                            <small>Feedback saved</small>
-                          ) : (
-                            ["Helpful", "Needs work"].map((label) => (
-                              <button
-                                key={label}
-                                onClick={() =>
-                                  call("/items/feedback", {
-                                    text: x.id + " " + label,
-                                  })
-                                    .then(() => rated((old) => [...old, x.id]))
-                                    .catch(fail)
-                                }
-                              >
-                                {label}
-                              </button>
-                            ))
-                          ))}
-                        {x.answer && !busy && (
-                          <button
-                            disabled={saved.some(
-                              (y) =>
-                                y.question === x.question &&
-                                y.answer === x.answer,
-                            )}
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  "Save this question and answer in plain text on this browser? Anyone using this browser profile can read it, even after sign-out.",
-                                )
-                              )
-                                keep([
-                                  {
-                                    question: x.question,
-                                    answer: x.answer,
-                                    language: x.language,
-                                    id: crypto.randomUUID(),
-                                  },
-                                  ...saved,
-                                ]);
-                            }}
-                          >
-                            Save offline
-                          </button>
-                        )}
-                        <button onClick={() => write(x.question)}>Edit</button>
-                        <button
-                          disabled={busy}
-                          onClick={() => send(x.question)}
-                        >
-                          <RotateCcw size={16} />
-                          Retry
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                  {messages.length > 1 && !translate && !docs && (
-                    <div className="row wrap">
-                      <button
-                        onClick={() =>
-                          send(
-                            "Summarize the last three turns with key points and next steps.",
-                            "Summary",
-                          )
-                        }
-                        disabled={busy}
-                      >
-                        Summarize recent turns
-                      </button>
-                      <button onClick={() => download(messages)}>
-                        Export conversation
-                      </button>
-                    </div>
-                  )}
-                  <div ref={bottom} />
-                  {compose}
+                  <button
+                    aria-label="New conversation"
+                    onClick={() => {
+                      show([]);
+                      change(crypto.randomUUID());
+                      write("");
+                    }}
+                  >
+                    <Plus />
+                  </button>
+                  <button aria-label="Fullscreen" onClick={() => zoom(!full)}>
+                    {full ? <Minimize /> : <Maximize />}
+                  </button>
+                  {tools}
                 </>
               )}
-              {page === "Tasks" && (
-                <>
-                  <p>
-                    Tasks and notes stay on this device. Use the reminder inbox
-                    below for server scheduling.
-                  </p>
-                  <div className="row wrap">
-                    <input
-                      aria-label="Task"
-                      value={text}
-                      onChange={(e) => setText(e.target.value)}
-                      placeholder="Add a task or note"
-                    />
-                    <input
-                      type="datetime-local"
-                      aria-label="Due"
-                      value={due}
-                      onChange={(e) => when(e.target.value)}
-                    />
+            </div>
+            {isError && (
+              <p>
+                API offline. Device tasks and saved phrases remain available.
+              </p>
+            )}
+            {talk && (
+              <>
+                {translate && (
+                  <>
+                    <Phrases play={play} />
+                    <div className="split">
+                      {[source, prefs.output].map((l, i) => (
+                        <article
+                          key={i}
+                          className={+turn === i ? "chosen" : ""}
+                        >
+                          <strong>
+                            Speaker {i ? "B" : "A"} · {langs[l]}
+                          </strong>
+                          <p dir="auto">
+                            {messages.length
+                              ? +turn === i
+                                ? messages.at(-1)?.answer
+                                : messages.at(-1)?.question
+                              : +turn === i
+                                ? "Your turn"
+                                : "Waiting for a turn"}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                    <div className="row wrap">
+                      <select
+                        aria-label="Translation action"
+                        value={mode}
+                        onChange={(e) => select(e.target.value)}
+                      >
+                        {["Translate", "Transliterate", "Rewrite"].map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                      <button onClick={() => download(messages)}>
+                        Export turns
+                      </button>
+                      <button
+                        onClick={() =>
+                          write("Where is the nearest train station?")
+                        }
+                      >
+                        Station directions
+                      </button>
+                    </div>
+                  </>
+                )}
+                {docs && (
+                  <>
                     <button
-                      className="primary"
-                      disabled={!text.trim()}
-                      onClick={() => {
-                        tasks([
-                          ...todo,
-                          { text, due, id: crypto.randomUUID() },
-                        ]);
-                        setText("");
-                        when("");
-                      }}
+                      className="outline"
+                      onClick={() => file.current?.click()}
                     >
-                      Add
+                      <Plus />
+                      Upload document
                     </button>
-                  </div>
-                  {todo.map((x) => (
-                    <div key={x.id} className="row item">
+                    <p>
+                      PDF, DOCX, TXT, CSV, Markdown or images · 6 MB each.{" "}
+                      {h?.dense || files.some((f) => f.dense)
+                        ? "Hybrid search available"
+                        : "Keyword search"}
+                    </p>
+                    {files.map((x) => (
+                      <div className="row" key={x.id}>
+                        <button
+                          className={doc === x.id ? "chosen" : ""}
+                          onClick={() => pick(doc === x.id ? "" : x.id)}
+                        >
+                          {x.name} · {x.count} passages{" "}
+                          {x.dense ? "· Indexed vectors" : ""}
+                        </button>
+                        <button
+                          aria-label="Delete file"
+                          onClick={() => remove(x.id)}
+                        >
+                          <Trash2 />
+                        </button>
+                      </div>
+                    ))}
+                    {h?.hosted && !h?.dense && (
                       <label>
                         <input
                           type="checkbox"
-                          checked={!!x.done}
-                          onChange={() =>
-                            tasks(
-                              todo.map((y) =>
-                                x.id === y.id ? { ...x, done: !x.done } : y,
-                              ),
-                            )
-                          }
-                        />
-                        {x.text}
+                          checked={semantic}
+                          onChange={(e) => indexDense(e.target.checked)}
+                        />{" "}
+                        Use Gemini embeddings for new files · up to 12 passages
                       </label>
-                      <small>{x.due?.replace("T", " ")}</small>
-                      {x.due && (
-                        <button onClick={() => calendar(x.text, x.due)}>
-                          Calendar file
-                        </button>
-                      )}
-                      <button
-                        aria-label="Delete task"
-                        onClick={() => {
-                          if (confirm("Remove task?"))
-                            tasks(todo.filter((y) => x.id !== y.id));
-                        }}
-                      >
-                        <Trash2 />
-                      </button>
-                    </div>
-                  ))}
-                </>
-              )}
-              {page === "Tasks" && h && (
-                <CloudTasks rows={inbox} load={reminders} fail={fail} />
-              )}
-              {page === "Memory" && (
-                <>
-                  <p>
-                    The five latest saved preferences are included with
-                    assistant requests. Avoid secrets.
-                  </p>
-                  <div className="row">
-                    <input
-                      aria-label="Memory"
-                      placeholder="I prefer C++ examples"
-                      value={text}
-                      onChange={(e) => setText(e.target.value)}
-                    />
+                    )}
+                    {edges.length > 0 && (
+                      <details>
+                        <summary>Concept links · shared passages</summary>
+                        <Graph edges={edges} write={write} />
+                        <div className="row wrap">
+                          {edges.map(({ a, b, weight }, i) => (
+                            <button
+                              className="outline"
+                              key={i}
+                              onClick={() => write(a + " " + b)}
+                            >
+                              {a} ↔ {b} ({weight})
+                            </button>
+                          ))}
+                        </div>
+                      </details>
+                    )}
                     <button
-                      className="primary"
-                      disabled={!text.trim()}
                       onClick={() =>
-                        call("/items/memory", { text })
-                          .then(() => call("/items/memory"))
-                          .then((r) => {
-                            read(r);
-                            setText("");
-                          })
+                        call("/documents/search", {
+                          text: draft,
+                          document: doc,
+                        })
+                          .then((r) =>
+                            show([
+                              {
+                                question: draft,
+                                answer: r.length
+                                  ? "Matching passages"
+                                  : "No matches",
+                                sources: r,
+                              },
+                            ]),
+                          )
                           .catch(fail)
                       }
+                      disabled={!draft.trim()}
                     >
-                      Remember
+                      Search passages without AI
                     </button>
-                  </div>
-                  {reading.map((x) => (
-                    <div className="row item" key={x.id}>
-                      {x.text}
-                      <button
-                        onClick={async () => {
-                          const value = prompt(
-                            "Edit preference",
-                            x.text,
-                          )?.trim();
-                          if (value)
-                            try {
-                              await call("/items/memory/" + x.id, {
-                                text: value,
-                              });
-                              read(await call("/items/memory"));
-                            } catch (e) {
-                              fail(e);
-                            }
-                        }}
-                      >
-                        Edit preference
-                      </button>
-                      <button
-                        aria-label="Delete preference"
-                        onClick={() => remove(x.id)}
-                      >
-                        <Trash2 />
-                      </button>
-                    </div>
-                  ))}
-                </>
-              )}
-              {page === "History" && saved.length > 0 && (
-                <details className="extras">
-                  <summary>Saved on this device · {saved.length}</summary>
-                  {saved.map((x) => (
-                    <article key={x.id} className="message">
-                      <strong dir="auto">{x.question}</strong>
-                      <p dir="auto">{x.answer}</p>
-                      <button
-                        onClick={() => {
-                          if (confirm("Remove this device copy?"))
-                            keep(saved.filter((y) => y.id !== x.id));
-                        }}
-                      >
-                        Remove offline copy
-                      </button>
-                    </article>
-                  ))}
-                </details>
-              )}
-              {page === "History" && (
-                <>
-                  <div className="row wrap">
-                    <input
-                      aria-label="Search history"
-                      placeholder="Search recent conversations"
-                      value={filter}
-                      onChange={(e) => find(e.target.value)}
-                    />
-                    <button onClick={() => download(reading)}>
-                      Export recent
-                    </button>
-                  </div>
-                  {reading
-                    .filter((x) =>
-                      (x.question + x.answer + x.language)
-                        .toLowerCase()
-                        .includes(filter.toLowerCase()),
-                    )
-                    .map((x) => (
-                      <article key={x.id}>
-                        <small>
-                          {x.agent} · {x.language} ·{" "}
-                          {new Date(x.created * 1000).toLocaleString()}
-                        </small>
-                        <h3>{x.question}</h3>
-                        <p>{x.answer}</p>
-                        <div className="row">
-                          <button
-                            onClick={() => {
-                              nav("Assistant");
-                              change(x.room);
-                            }}
-                          >
-                            Continue
-                          </button>
-                          <button
-                            onClick={() => {
-                              nav("Assistant");
-                              change(crypto.randomUUID());
-                              write(x.question);
-                            }}
-                          >
-                            Branch prompt
-                          </button>
-                          <button
-                            aria-label="Delete exchange"
-                            onClick={() => remove(x.id)}
-                          >
-                            <Trash2 />
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                </>
-              )}
-              {page === "Analytics" && (
-                <>
+                  </>
+                )}
+                {["Lecture", "Meeting"].includes(page) && (
                   <p>
-                    {reading.length} completed requests · server processing
-                    time, latest 500
+                    Upload up to 5 minutes of audio, review the transcript, then
+                    send it for{" "}
+                    {page === "Lecture"
+                      ? "notes and practice questions"
+                      : "decisions and action items"}
+                    .
                   </p>
-                  {metrics.length > 0 &&
-                    [50, 95, 99].map((p) => {
-                      const v =
-                        metrics[Math.ceil((p * metrics.length) / 100) - 1];
-                      return (
-                        <p key={p}>
-                          P{p} · {v} ms{" "}
-                          <meter value={v} max={Math.max(...metrics)} />
-                        </p>
-                      );
-                    })}
+                )}
+                {["Research", "Government"].includes(page) && (
                   <p>
-                    Generation {h?.generation ? "configured" : "unavailable"} ·
-                    audio uploads {h?.speech ? "configured" : "unavailable"}
+                    {h?.research
+                      ? "Submitting sends your query to Tavily for source retrieval."
+                      : "Web search requires a server-side Tavily key."}
                   </p>
-                  <button className="outline" onClick={() => download(reading)}>
-                    Export timings
-                  </button>
-                  <Trace rows={reading} />
-                  {h?.speech && <Evaluation />}
-                </>
-              )}
-              {page === "Settings" && (
-                <>
-                  <p>Input → Output</p>
-                  {tools}
-                  <div className="settings">
-                    {(
-                      ["large", "contrast", "light", "auto", "hands"] as const
-                    ).map((k, i) => (
-                      <label key={k}>
-                        <input
-                          type="checkbox"
-                          checked={prefs[k]}
-                          onChange={() => set({ [k]: !prefs[k] })}
-                        />
-                        {
-                          [
-                            "Large text",
-                            "High contrast",
-                            "Light theme",
-                            "Read aloud",
-                            "Hands-free • auto-send transcripts and resume after playback. Say “open tasks” or “open” followed by a page name.",
-                          ][i]
-                        }
-                      </label>
-                    ))}
-                    <label>
-                      Voice
-                      <select
-                        value={prefs.voice}
-                        onChange={(e) => set({ voice: e.target.value })}
-                      >
-                        <option value="">Device default</option>
-                        {h?.voices?.includes(output) && (
-                          <option value="server">Server · eSpeak NG</option>
-                        )}
-                        {voice.voices
-                          .filter((v) => v.lang.startsWith(output))
-                          .map((v) => (
-                            <option key={v.voiceURI}>{v.name}</option>
-                          ))}
-                      </select>
-                    </label>
-                    {(["rate", "pitch"] as const).map((k) => (
-                      <label key={k}>
-                        {k} {prefs[k]}
-                        <input
-                          type="range"
-                          min=".5"
-                          max="2"
-                          step=".1"
-                          value={prefs[k]}
-                          onChange={(e) => set({ [k]: +e.target.value })}
-                        />
-                      </label>
-                    ))}
-                    <label>
-                      Answers
-                      <select
-                        value={prefs.style}
-                        onChange={(e) => set({ style: e.target.value })}
-                      >
-                        <option>Brief</option>
-                        <option>Detailed</option>
-                      </select>
-                    </label>
-                    <label>
-                      Level
-                      <select
-                        value={prefs.level}
-                        onChange={(e) => set({ level: e.target.value })}
-                      >
-                        <option>Beginner</option>
-                        <option>Advanced</option>
-                      </select>
-                    </label>
-                  </div>
-                  <section className="extras">
-                    <h3>Device models</h3>
-                    <p>
-                      Experimental. The first run downloads weights from Hugging
-                      Face and can use hundreds of MB of storage. Large models
-                      can be slow. Documents and research always use the server.
-                    </p>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={prefs.local}
-                        onChange={(e) => {
-                          if (!e.target.checked) release();
-                          set({ local: e.target.checked });
-                        }}
-                      />{" "}
-                      Use Qwen 0.5B on this device for chat and translation
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={prefs.whisper}
-                        onChange={(e) => {
-                          if (!e.target.checked) release();
-                          set({ whisper: e.target.checked });
-                        }}
-                      />{" "}
-                      Transcribe recordings locally with Whisper Tiny
-                    </label>
-                  </section>
-                  <h3>Language support</h3>
-                  <p>
-                    Targets only. Device voice discovery does not verify
-                    pronunciation. Browser recognition defaults to English
-                    (India) for automatic input. Check the repository for
-                    measured samples.
-                  </p>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Language</th>
-                        <th>ASR</th>
-                        <th>Translate</th>
-                        <th>Chat</th>
-                        <th>Voice</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(langs)
-                        .slice(1)
-                        .map(([k, v]) => (
-                          <tr key={k}>
-                            <td>{v}</td>
-                            <td>Untested</td>
-                            <td>Untested</td>
-                            <td>Untested</td>
-                            <td>
-                              {voice.voices.some((x) =>
-                                x.lang.startsWith(k + "-"),
-                              )
-                                ? "Detected"
-                                : h?.voices?.includes(k)
-                                  ? "Server"
-                                  : "None"}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </>
-              )}
-              {page === "Account" && (
-                <>
-                  <p>
-                    {signed ||
-                      "Guest • keep this browser profile to retain access. Guest data is separate from your account."}
-                  </p>
-                  <label>
-                    Display name on this device{" "}
-                    <input
-                      value={prefs.profile}
-                      maxLength={50}
-                      onChange={(e) => set({ profile: e.target.value })}
-                    />
-                  </label>
-                  {auth ? (
-                    signed ? (
-                      <button onClick={() => auth?.auth.signOut()}>
-                        Sign out
-                      </button>
-                    ) : (
-                      <>
-                        <input
-                          type="email"
-                          aria-label="Email"
-                          placeholder="Email"
-                          value={email}
-                          onChange={(e) => mail(e.target.value)}
-                        />
+                )}
+                {!messages.length && !translate && !docs && (
+                  <div className="empty">
+                    <Orb state={status} level={voice.level} />
+                    <h2>
+                      {status === "Idle"
+                        ? "What’s on your mind?"
+                        : status + "…"}
+                    </h2>
+                    <div className="row wrap">
+                      {[
+                        "Explain dynamic programming",
+                        "Kal mera interview hai, help me prepare.",
+                        "Quiz me on databases",
+                      ].map((q) => (
                         <button
-                          onClick={async () => {
-                            const r = await auth?.auth.signInWithOtp({
-                              email,
-                              options: { emailRedirectTo: location.origin },
-                            });
-                            warn(
-                              r?.error?.message ||
-                                "Check your email for a sign-in link.",
-                            );
+                          key={q}
+                          className="outline"
+                          onClick={() => {
+                            write(q);
+                            field.current?.focus();
                           }}
                         >
-                          Email link
+                          {q}
                         </button>
-                        {h?.google && (
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {messages.map((x, i) => (
+                  <article className="message" key={i}>
+                    <div className="question" dir="auto">
+                      {x.question}
+                    </div>
+                    <small>
+                      {x.agent || "Routing"} · {x.language}{" "}
+                      {x.ms && " · " + x.ms + " ms"}
+                    </small>
+                    <div className="reply" dir="auto">
+                      {x.answer || "…"}
+                    </div>
+                    {x.sources?.map((s: Row) => (
+                      <details key={s.id}>
+                        <summary>
+                          [{s.id}] {s.name} {s.page ? "· p. " + s.page : s.date}
+                        </summary>
+                        {s.url && (
+                          <a href={s.url} target="_blank" rel="noreferrer">
+                            Visit source ↗
+                          </a>
+                        )}
+                        <blockquote dir="auto">
+                          {s.text
+                            .split(/(\s+)/)
+                            .map((part: string, i: number) =>
+                              part.length > 2 &&
+                              x.question
+                                .toLocaleLowerCase()
+                                .includes(part.toLocaleLowerCase()) ? (
+                                <mark key={i}>{part}</mark>
+                              ) : (
+                                part
+                              ),
+                            )}
+                        </blockquote>
+                        {typeof s.cosine === "number" && (
+                          <small>Cosine similarity {s.cosine.toFixed(3)}</small>
+                        )}
+                      </details>
+                    ))}
+                    <small>
+                      {x.cache ? "Cached translation · " : ""}
+                      {x.verification}
+                    </small>
+                    {x.trace && <small>{x.trace.join(" → ")}</small>}
+                    <div className="row wrap">
+                      <button
+                        onClick={() =>
+                          play(
+                            x.answer,
+                            Object.keys(langs).find(
+                              (k) => langs[k] === x.language,
+                            ),
+                          )
+                        }
+                      >
+                        <Volume2 size={16} />
+                        Play
+                      </button>
+                      <button
+                        onClick={() =>
+                          navigator.clipboard.writeText(x.answer).catch(fail)
+                        }
+                      >
+                        <Copy size={16} />
+                        Copy
+                      </button>
+                      {x.answer &&
+                        x.answer.length <= 1500 &&
+                        h?.voices?.includes(
+                          Object.keys(langs).find(
+                            (k) => langs[k] === x.language,
+                          ),
+                        ) && (
                           <button
                             onClick={() =>
-                              auth?.auth.signInWithOAuth({
-                                provider: "google",
-                                options: { redirectTo: location.origin },
-                              })
+                              voice.render(
+                                x.answer,
+                                Object.keys(langs).find(
+                                  (k) => langs[k] === x.language,
+                                )!,
+                                prefs.rate,
+                                prefs.pitch,
+                                true,
+                              )
                             }
                           >
-                            Google
+                            Download WAV
                           </button>
                         )}
-                      </>
-                    )
-                  ) : (
-                    <p>
-                      Supabase sign-in is not configured. Guest access requires
-                      a connected API.
-                    </p>
-                  )}
-                </>
-              )}
-              {page === "Privacy" && (
-                <>
-                  <p>
-                    Record only with permission. VaaniAI discards raw audio
-                    after transcription. Browser speech services may process
-                    audio remotely.{" "}
-                    {h?.hosted
-                      ? "Gemini is configured for model requests."
-                      : "Check the server configuration before sharing sensitive data."}{" "}
-                    The API stores text, responses, timings, preferences and
-                    extracted passages until deleted. Removing a file leaves
-                    previously quoted passages in chat history.
-                  </p>
+                      {x.id &&
+                        (feedback.includes(x.id) ? (
+                          <small>Feedback saved</small>
+                        ) : (
+                          ["Helpful", "Needs work"].map((label) => (
+                            <button
+                              key={label}
+                              onClick={() =>
+                                call("/items/feedback", {
+                                  text: x.id + " " + label,
+                                })
+                                  .then(() => rated((old) => [...old, x.id]))
+                                  .catch(fail)
+                              }
+                            >
+                              {label}
+                            </button>
+                          ))
+                        ))}
+                      {x.answer && !busy && (
+                        <button
+                          disabled={saved.some(
+                            (y) =>
+                              y.question === x.question &&
+                              y.answer === x.answer,
+                          )}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Save this question and answer in plain text on this browser? Anyone using this browser profile can read it, even after sign-out.",
+                              )
+                            )
+                              keep([
+                                {
+                                  question: x.question,
+                                  answer: x.answer,
+                                  language: x.language,
+                                  id: crypto.randomUUID(),
+                                },
+                                ...saved,
+                              ]);
+                          }}
+                        >
+                          Save offline
+                        </button>
+                      )}
+                      <button onClick={() => write(x.question)}>Edit</button>
+                      <button disabled={busy} onClick={() => send(x.question)}>
+                        <RotateCcw size={16} />
+                        Retry
+                      </button>
+                    </div>
+                  </article>
+                ))}
+                {messages.length > 1 && !translate && !docs && (
                   <div className="row wrap">
                     <button
-                      className="outline"
                       onClick={() =>
-                        call("/export")
-                          .then((server) =>
-                            download({ server, todo, prefs, saved }),
-                          )
-                          .catch(fail)
+                        send(
+                          "Summarize the last three turns with key points and next steps.",
+                          "Summary",
+                        )
                       }
+                      disabled={busy}
                     >
-                      Export data
+                      Summarize recent turns
                     </button>
+                    <button onClick={() => download(messages)}>
+                      Export conversation
+                    </button>
+                  </div>
+                )}
+                <div ref={bottom} />
+                {compose}
+              </>
+            )}
+            {page === "Tasks" && (
+              <>
+                <p>
+                  Tasks and notes stay on this device. Use the reminder inbox
+                  below for server scheduling.
+                </p>
+                <div className="row wrap">
+                  <input
+                    aria-label="Task"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="Add a task or note"
+                  />
+                  <input
+                    type="datetime-local"
+                    aria-label="Due"
+                    value={due}
+                    onChange={(e) => when(e.target.value)}
+                  />
+                  <button
+                    className="primary"
+                    disabled={!text.trim()}
+                    onClick={() => {
+                      tasks([...todo, { text, due, id: crypto.randomUUID() }]);
+                      setText("");
+                      when("");
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+                {todo.map((x) => (
+                  <div key={x.id} className="row item">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!x.done}
+                        onChange={() =>
+                          tasks(
+                            todo.map((y) =>
+                              x.id === y.id ? { ...x, done: !x.done } : y,
+                            ),
+                          )
+                        }
+                      />
+                      {x.text}
+                    </label>
+                    <small>{x.due?.replace("T", " ")}</small>
+                    {x.due && (
+                      <button onClick={() => calendar(x.text, x.due)}>
+                        Calendar file
+                      </button>
+                    )}
+                    <button
+                      aria-label="Delete task"
+                      onClick={() => {
+                        if (confirm("Remove task?"))
+                          tasks(todo.filter((y) => x.id !== y.id));
+                      }}
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                ))}
+              </>
+            )}
+            {page === "Tasks" && h && (
+              <CloudTasks rows={inbox} load={reminders} fail={fail} />
+            )}
+            {page === "Memory" && (
+              <>
+                <p>
+                  The five latest saved preferences are included with assistant
+                  requests. Avoid secrets.
+                </p>
+                <div className="row">
+                  <input
+                    aria-label="Memory"
+                    placeholder="I prefer C++ examples"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                  />
+                  <button
+                    className="primary"
+                    disabled={!text.trim()}
+                    onClick={() =>
+                      call("/items/memory", { text })
+                        .then(() => call("/items/memory"))
+                        .then((r) => {
+                          read(r);
+                          setText("");
+                        })
+                        .catch(fail)
+                    }
+                  >
+                    Remember
+                  </button>
+                </div>
+                {reading.map((x) => (
+                  <div className="row item" key={x.id}>
+                    {x.text}
                     <button
                       onClick={async () => {
-                        if (
-                          confirm(
-                            "Erase all Vaani data for this session and local tasks and settings? Your Supabase identity remains.",
-                          )
-                        )
+                        const value = prompt("Edit preference", x.text)?.trim();
+                        if (value)
                           try {
-                            await call("/data", undefined, undefined, "DELETE");
-                            fillInbox([]);
-                            store([]);
-                            graph([]);
-                            setText("");
-                            sessionStorage.removeItem("consent");
-                            release();
-                            if (!signed) localStorage.removeItem("guest");
-                            keep([]);
-                            tasks([]);
-                            setPrefs(defaults);
-                            nav("Home");
+                            await call("/items/memory/" + x.id, {
+                              text: value,
+                            });
+                            read(await call("/items/memory"));
                           } catch (e) {
                             fail(e);
                           }
                       }}
                     >
-                      Erase app data
+                      Edit preference
+                    </button>
+                    <button
+                      aria-label="Delete preference"
+                      onClick={() => remove(x.id)}
+                    >
+                      <Trash2 />
                     </button>
                   </div>
-                </>
-              )}
-              {page === "About" && (
-                <>
-                  <h3>Speak your language. Get things done.</h3>
+                ))}
+              </>
+            )}
+            {page === "History" && saved.length > 0 && (
+              <details className="extras">
+                <summary>Saved on this device · {saved.length}</summary>
+                {saved.map((x) => (
+                  <article key={x.id} className="message">
+                    <strong dir="auto">{x.question}</strong>
+                    <p dir="auto">{x.answer}</p>
+                    <button
+                      onClick={() => {
+                        if (confirm("Remove this device copy?"))
+                          keep(saved.filter((y) => y.id !== x.id));
+                      }}
+                    >
+                      Remove offline copy
+                    </button>
+                  </article>
+                ))}
+              </details>
+            )}
+            {page === "History" && (
+              <>
+                <div className="row wrap">
+                  <input
+                    aria-label="Search history"
+                    placeholder="Search recent conversations"
+                    value={filter}
+                    onChange={(e) => find(e.target.value)}
+                  />
+                  <button onClick={() => download(reading)}>
+                    Export recent
+                  </button>
+                </div>
+                {reading
+                  .filter((x) =>
+                    (x.question + x.answer + x.language)
+                      .toLowerCase()
+                      .includes(filter.toLowerCase()),
+                  )
+                  .map((x) => (
+                    <article key={x.id}>
+                      <small>
+                        {x.agent} · {x.language} ·{" "}
+                        {new Date(x.created * 1000).toLocaleString()}
+                      </small>
+                      <h3>{x.question}</h3>
+                      <p>{x.answer}</p>
+                      <div className="row">
+                        <button
+                          onClick={() => {
+                            nav("Assistant");
+                            change(x.room);
+                          }}
+                        >
+                          Continue
+                        </button>
+                        <button
+                          onClick={() => {
+                            nav("Assistant");
+                            change(crypto.randomUUID());
+                            write(x.question);
+                          }}
+                        >
+                          Branch prompt
+                        </button>
+                        <button
+                          aria-label="Delete exchange"
+                          onClick={() => remove(x.id)}
+                        >
+                          <Trash2 />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+              </>
+            )}
+            {page === "Analytics" && (
+              <>
+                <p>
+                  {reading.length} completed requests · server processing time,
+                  latest 500
+                </p>
+                {metrics.length > 0 &&
+                  [50, 95, 99].map((p) => {
+                    const v =
+                      metrics[Math.ceil((p * metrics.length) / 100) - 1];
+                    return (
+                      <p key={p}>
+                        P{p} · {v} ms{" "}
+                        <meter value={v} max={Math.max(...metrics)} />
+                      </p>
+                    );
+                  })}
+                <p>
+                  Generation {h?.generation ? "configured" : "unavailable"} ·
+                  audio uploads {h?.speech ? "configured" : "unavailable"}
+                </p>
+                <button className="outline" onClick={() => download(reading)}>
+                  Export timings
+                </button>
+                <Trace rows={reading} />
+                {h?.speech && <Evaluation />}
+              </>
+            )}
+            {page === "Settings" && (
+              <>
+                <p>Input → Output</p>
+                {tools}
+                <div className="settings">
+                  {(
+                    ["large", "contrast", "light", "auto", "hands"] as const
+                  ).map((k, i) => (
+                    <label key={k}>
+                      <input
+                        type="checkbox"
+                        checked={prefs[k]}
+                        onChange={() => set({ [k]: !prefs[k] })}
+                      />
+                      {
+                        [
+                          "Large text",
+                          "High contrast",
+                          "Light theme",
+                          "Read aloud",
+                          "Hands-free • auto-send transcripts and resume after playback. Say “open tasks” or “open” followed by a page name.",
+                        ][i]
+                      }
+                    </label>
+                  ))}
+                  <label>
+                    Voice
+                    <select
+                      value={prefs.voice}
+                      onChange={(e) => set({ voice: e.target.value })}
+                    >
+                      <option value="">Device default</option>
+                      {h?.voices?.includes(output) && (
+                        <option value="server">Server · eSpeak NG</option>
+                      )}
+                      {voice.voices
+                        .filter((v) => v.lang.startsWith(output))
+                        .map((v) => (
+                          <option key={v.voiceURI}>{v.name}</option>
+                        ))}
+                    </select>
+                  </label>
+                  {(["rate", "pitch"] as const).map((k) => (
+                    <label key={k}>
+                      {k} {prefs[k]}
+                      <input
+                        type="range"
+                        min=".5"
+                        max="2"
+                        step=".1"
+                        value={prefs[k]}
+                        onChange={(e) => set({ [k]: +e.target.value })}
+                      />
+                    </label>
+                  ))}
+                  <label>
+                    Answers
+                    <select
+                      value={prefs.style}
+                      onChange={(e) => set({ style: e.target.value })}
+                    >
+                      <option>Brief</option>
+                      <option>Detailed</option>
+                    </select>
+                  </label>
+                  <label>
+                    Level
+                    <select
+                      value={prefs.level}
+                      onChange={(e) => set({ level: e.target.value })}
+                    >
+                      <option>Beginner</option>
+                      <option>Advanced</option>
+                    </select>
+                  </label>
+                </div>
+                <section className="extras">
+                  <h3>Device models</h3>
                   <p>
-                    Microphone → browser recognition or server transcription →
-                    intent routing → optional retrieval → generation → device
-                    voice.
+                    Experimental. The first run downloads weights from Hugging
+                    Face and can use hundreds of MB of storage. Large models can
+                    be slow. Documents and research always use the server.
                   </p>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={prefs.local}
+                      onChange={(e) => {
+                        if (!e.target.checked) release();
+                        set({ local: e.target.checked });
+                      }}
+                    />{" "}
+                    Use Qwen 0.5B on this device for chat and translation
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={prefs.whisper}
+                      onChange={(e) => {
+                        if (!e.target.checked) release();
+                        set({ whisper: e.target.checked });
+                      }}
+                    />{" "}
+                    Transcribe recordings locally with Whisper Tiny
+                  </label>
+                </section>
+                <h3>Language support</h3>
+                <p>
+                  Targets only. Device voice discovery does not verify
+                  pronunciation. Browser recognition defaults to English (India)
+                  for automatic input. Check the repository for measured
+                  samples.
+                </p>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Language</th>
+                      <th>ASR</th>
+                      <th>Translate</th>
+                      <th>Chat</th>
+                      <th>Voice</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(langs)
+                      .slice(1)
+                      .map(([k, v]) => (
+                        <tr key={k}>
+                          <td>{v}</td>
+                          <td>Untested</td>
+                          <td>Untested</td>
+                          <td>Untested</td>
+                          <td>
+                            {voice.voices.some((x) =>
+                              x.lang.startsWith(k + "-"),
+                            )
+                              ? "Detected"
+                              : h?.voices?.includes(k)
+                                ? "Server"
+                                : "None"}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+            {page === "Account" && (
+              <>
+                <p>
+                  {signed ||
+                    "Guest • keep this browser profile to retain access. Guest data is separate from your account."}
+                </p>
+                <label>
+                  Display name on this device{" "}
+                  <input
+                    value={prefs.profile}
+                    maxLength={50}
+                    onChange={(e) => set({ profile: e.target.value })}
+                  />
+                </label>
+                {auth ? (
+                  signed ? (
+                    <button onClick={() => auth?.auth.signOut()}>
+                      Sign out
+                    </button>
+                  ) : (
+                    <>
+                      <input
+                        type="email"
+                        aria-label="Email"
+                        placeholder="Email"
+                        value={email}
+                        onChange={(e) => mail(e.target.value)}
+                      />
+                      <button
+                        onClick={async () => {
+                          const r = await auth?.auth.signInWithOtp({
+                            email,
+                            options: { emailRedirectTo: location.origin },
+                          });
+                          warn(
+                            r?.error?.message ||
+                              "Check your email for a sign-in link.",
+                          );
+                        }}
+                      >
+                        Email link
+                      </button>
+                      {h?.google && (
+                        <button
+                          onClick={() =>
+                            auth?.auth.signInWithOAuth({
+                              provider: "google",
+                              options: { redirectTo: location.origin },
+                            })
+                          }
+                        >
+                          Google
+                        </button>
+                      )}
+                    </>
+                  )
+                ) : (
                   <p>
-                    Files are indexed as page passages. Keyword retrieval and
-                    optional multilingual vector ranking feed grounded answers.
-                    Source IDs are checked for presence. Verify claims against
-                    the excerpts.
+                    Supabase sign-in is not configured. Guest access requires a
+                    connected API.
                   </p>
-                  <a href={api.replace("/api/v1", "/docs")}>API reference ↗</a>{" "}
-                  ·{" "}
-                  <a href="https://github.com/vishalydv3406-rgb/vaaniai">
-                    GitHub ↗
-                  </a>
-                </>
-              )}
-            </section>
-          </div>
-        )}
+                )}
+              </>
+            )}
+            {page === "Privacy" && (
+              <>
+                <p>
+                  Record only with permission. VaaniAI discards raw audio after
+                  transcription. Browser speech services may process audio
+                  remotely.{" "}
+                  {h?.hosted
+                    ? "Gemini is configured for model requests."
+                    : "Check the server configuration before sharing sensitive data."}{" "}
+                  The API stores text, responses, timings, preferences and
+                  extracted passages until deleted. Removing a file leaves
+                  previously quoted passages in chat history.
+                </p>
+                <div className="row wrap">
+                  <button
+                    className="outline"
+                    onClick={() =>
+                      call("/export")
+                        .then((server) =>
+                          download({ server, todo, prefs, saved }),
+                        )
+                        .catch(fail)
+                    }
+                  >
+                    Export data
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (
+                        confirm(
+                          "Erase all Vaani data for this session and local tasks and settings? Your Supabase identity remains.",
+                        )
+                      )
+                        try {
+                          await call("/data", undefined, undefined, "DELETE");
+                          fillInbox([]);
+                          store([]);
+                          graph([]);
+                          setText("");
+                          sessionStorage.removeItem("consent");
+                          release();
+                          if (!signed) localStorage.removeItem("guest");
+                          keep([]);
+                          tasks([]);
+                          setPrefs(defaults);
+                          nav("Home");
+                        } catch (e) {
+                          fail(e);
+                        }
+                    }}
+                  >
+                    Erase app data
+                  </button>
+                </div>
+              </>
+            )}
+            {page === "About" && (
+              <>
+                <h3>Speak your language. Get things done.</h3>
+                <p>
+                  Microphone → browser recognition or server transcription →
+                  intent routing → optional retrieval → generation → device
+                  voice.
+                </p>
+                <p>
+                  Files are indexed as page passages. Keyword retrieval and
+                  optional multilingual vector ranking feed grounded answers.
+                  Source IDs are checked for presence. Verify claims against the
+                  excerpts.
+                </p>
+                <a href={api.replace("/api/v1", "/docs")}>API reference ↗</a> ·{" "}
+                <a href="https://github.com/vishalydv3406-rgb/vaaniai">
+                  GitHub ↗
+                </a>
+              </>
+            )}
+          </section>
+        </div>
       </main>
       {!home && !full && (
         <div className="bottom">

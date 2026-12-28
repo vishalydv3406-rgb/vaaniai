@@ -1,4 +1,4 @@
-const version = "vaani-shell-2";
+const version = "vaani-shell-3";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {
@@ -12,6 +12,8 @@ self.addEventListener("install", (event) =>
       await cache.addAll([
         ...new Set([
           "/mark.svg",
+          "/dots.svg",
+          "/typography.css",
           "/manifest.webmanifest",
           "/inference.js",
           ...assets,
@@ -43,9 +45,14 @@ self.addEventListener("fetch", (event) => {
   )
     return;
   if (
-    !["/", "/mark.svg", "/manifest.webmanifest", "/inference.js"].includes(
-      u.pathname,
-    ) &&
+    ![
+      "/",
+      "/mark.svg",
+      "/dots.svg",
+      "/typography.css",
+      "/manifest.webmanifest",
+      "/inference.js",
+    ].includes(u.pathname) &&
     !u.pathname.startsWith("/_next/static/") &&
     !u.pathname.startsWith("/runtime/")
   )
