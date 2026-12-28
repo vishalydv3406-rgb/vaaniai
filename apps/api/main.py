@@ -76,8 +76,11 @@ async def db_error(req, exc):
 
 @app.get(prefix + "/health")
 def health():
-    with db.engine.connect() as c:
-        c.exec_driver_sql("select 1")
+    if db.gateway:
+        db.rest("health", params={"select": "id", "limit": 1})
+    else:
+        with db.engine.connect() as c:
+            c.exec_driver_sql("select 1")
     gem = bool(env("GEMINI_API_KEY") and env("GEMINI_MODEL"))
     return dict(
         status="ok",
@@ -87,7 +90,12 @@ def health():
         research=bool(env("TAVILY_API_KEY")),
         hosted=gem,
         url=env("SUPABASE_URL", ""),
-        publishable=env("SUPABASE_PUBLISHABLE_KEY", ""),
+        publishable=(
+            env("SUPABASE_PUBLISHABLE_KEY", "")
+            if env("SUPABASE_PUBLISHABLE_KEY", "").startswith("sb_publishable_")
+            else ""
+        ),
+        storage="supabase" if db.gateway else db.engine.dialect.name,
     )
 
 

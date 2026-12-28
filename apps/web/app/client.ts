@@ -48,7 +48,7 @@ export const useUI = create<{ page: string; go: (page: string) => void }>(
   (set) => ({ page: "Home", go: (page) => set({ page }) }),
 );
 export const api =
-  (process.env.NEXT_PUBLIC_API || "http://localhost:8000") + "/api/v1";
+  (process.env.NEXT_PUBLIC_API || (process.env.NODE_ENV==="production"?"https://vaaniai-api.onrender.com":"http://localhost:8000")) + "/api/v1";
 export let auth: SupabaseClient | undefined;
 export async function health() {
   const r = await fetch(api + "/health", {

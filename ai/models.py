@@ -173,8 +173,15 @@ def transcribe(data, lang):
             raise HTTPException(
                 422, "Choose automatic detection or a supported Whisper language"
             )
+        import numpy as np, wave
+
+        with wave.open(io.BytesIO(wav)) as audio:
+            samples = (
+                np.frombuffer(audio.readframes(4800000), dtype="<i2").astype(np.float32)
+                / 32768
+            )
         seg, info = model.transcribe(
-            io.BytesIO(wav),
+            samples,
             language=None if lang == "auto" else lang,
             vad_filter=True,
             beam_size=3,

@@ -45,7 +45,7 @@ try {
       result.violations.map((v) => v.id),
     );
     await button("Start speaking").click();
-    await p.getByRole("alert").waitFor({ timeout: 15000 });
+    await p.locator("main").getByRole("alert").waitFor({ timeout: 15000 });
     await button("Dismiss").click();
     await button("Open app").click();
     await p.getByLabel("Message", { exact: true }).fill("Hello");

@@ -41,6 +41,25 @@ def tx(owner):
 
 
 def rows(owner, kind=None, limit=200, offset=0):
+    if gateway:
+        params = {
+            "owner": "eq." + owner,
+            "order": "created.desc",
+            "offset": offset,
+            "limit": limit or 1000,
+        }
+        if kind:
+            params["kind"] = "eq." + kind
+        result = []
+        while True:
+            batch = rest(owner, params=params)
+            result.extend(
+                dict(id=r["id"], created=r["created"], kind=r["kind"], **r["data"])
+                for r in batch
+            )
+            if limit or len(batch) < 1000:
+                return result
+            params["offset"] += len(batch)
     q = select(records).where(records.c.owner == owner)
     if kind:
         q = q.where(records.c.kind == kind)
@@ -55,6 +74,13 @@ def rows(owner, kind=None, limit=200, offset=0):
 
 def save(owner, kind, data):
     uid = str(uuid.uuid4())
+    if gateway:
+        rest(
+            owner,
+            "POST",
+            body=dict(id=uid, owner=owner, kind=kind, created=time.time(), data=data),
+        )
+        return uid
     with tx(owner) as c:
         c.execute(
             records.insert().values(
@@ -65,8 +91,37 @@ def save(owner, kind, data):
 
 
 def remove(owner, uid=None):
+    if gateway:
+        params = {"owner": "eq." + owner, "select": "id"}
+        if uid:
+            params["id"] = "eq." + uid
+        return len(rest(owner, "DELETE", params))
     q = delete(records).where(records.c.owner == owner)
     if uid:
         q = q.where(records.c.id == uid)
     with tx(owner) as c:
         return c.execute(q).rowcount
+
+
+gateway = os.getenv("VAANI_DB_ACCESS")
+
+
+def rest(owner, method="GET", params=None, body=None):
+    import httpx
+
+    headers = {
+        "apikey": os.environ["SUPABASE_PUBLISHABLE_KEY"],
+        "x-vaani-owner": owner,
+        "x-vaani-access": gateway,
+        "Prefer": "return=representation",
+    }
+    response = httpx.request(
+        method,
+        os.environ["SUPABASE_URL"] + "/rest/v1/records",
+        headers=headers,
+        params=params,
+        json=body,
+        timeout=12,
+    )
+    response.raise_for_status()
+    return response.json()
