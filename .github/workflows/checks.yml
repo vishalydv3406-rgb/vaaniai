@@ -1,0 +1,48 @@
+name: Verify VaaniAI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_API: http://localhost:8000
+      WEB_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg tesseract-ocr
+          python -m pip install -r apps/api/requirements.txt pytest
+          python -m pip check
+          python -m pytest -q
+          python -m ai.evaluate retrieval
+      - working-directory: apps/web
+        run: |
+          npm ci
+          npm run check
+          npm audit --omit=dev --audit-level=high
+          npm run build
+          npx playwright install --with-deps chromium
+      - run: |
+          python scripts/check.py
+          python -m uvicorn apps.api.main:app &
+          npm --prefix apps/web start &
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://localhost:8000/api/v1/health >/dev/null
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://localhost:3000 >/dev/null
+          npm --prefix apps/web test
+      - run: |
+          docker build -t vaani-api .
+          docker build -t vaani-web apps/web
