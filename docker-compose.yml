@@ -1,0 +1,16 @@
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      WEB_ORIGIN: http://localhost:3000
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+    volumes: ["state:/state"]
+  web:
+    build: apps/web
+    ports: ["3000:3000"]
+    depends_on: [api]
+volumes:
+  state:

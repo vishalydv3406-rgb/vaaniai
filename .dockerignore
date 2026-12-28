@@ -1,0 +1,10 @@
+**
+!apps
+!apps/api
+!apps/api/*.py
+!apps/api/requirements.txt
+!ai
+!ai/*.py
+**/.env*
+**/*.db*
+**/__pycache__
