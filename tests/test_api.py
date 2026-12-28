@@ -288,3 +288,14 @@ def test_bare_links():
     docs=[{"id":1,"url":"https://www.python.org/downloads/"},{"id":2,"url":"https://wiki.python.org/"}]
     assert agents.verify("python.org/downloads [2].",docs)=="Link does not match cited URL"
     assert agents.verify("python.org/downloads [1].",docs).startswith("Source IDs match")
+
+
+def test_language_hints():
+    from ai.models import transcription_hint, SCRIPTS
+    from fastapi import HTTPException
+    assert len(SCRIPTS)==23
+    assert "Telugu script" in transcription_hint("te")
+    assert "Tamil script" in transcription_hint("ta")
+    assert "native scripts" in transcription_hint("auto")
+    with pytest.raises(HTTPException):
+        transcription_hint("zz")
