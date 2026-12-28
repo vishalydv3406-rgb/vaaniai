@@ -1,0 +1,66 @@
+{
+  "passages": [
+    "Deadlock is a state where processes wait indefinitely for resources held by each other.",
+    "The library opens at nine in the morning and closes at sunset.",
+    "The nearest railway station is two kilometres from the hotel.",
+    "Photosynthesis converts sunlight to chemical energy in green plants.",
+    "An array stores elements in contiguous memory locations."
+  ],
+  "questions": [
+    [
+      "hi",
+      "गतिरोध में प्रक्रियाएं एक दूसरे का इंतजार क्यों करती हैं?",
+      0
+    ],
+    [
+      "en",
+      "What time does the library open?",
+      1
+    ],
+    [
+      "ta",
+      "அருகிலுள்ள ரயில் நிலையம் எங்கே?",
+      2
+    ],
+    [
+      "te",
+      "మొక్కలు సూర్యకాంతిని ఎలా ఉపయోగిస్తాయి?",
+      3
+    ],
+    [
+      "Hinglish",
+      "Is book mein deadlock kaise explain kiya hai?",
+      0
+    ],
+    [
+      "bn",
+      "লাইব্রেরি কখন খোলে?",
+      1
+    ]
+  ],
+  "results": {
+    "lexical": {
+      "ranks": [
+        0,
+        1,
+        0,
+        0,
+        1,
+        0
+      ],
+      "recall1": 0.3333333333333333,
+      "recall3": 0.3333333333333333,
+      "mrr": 0.3333333333333333,
+      "ms": [
+        1.34,
+        0.14,
+        0.1,
+        0.11,
+        0.12,
+        0.08
+      ]
+    }
+  },
+  "seconds": 0.0032276299999693947,
+  "peak_rss_kib": 48552
+}

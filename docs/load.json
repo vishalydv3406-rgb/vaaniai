@@ -1,0 +1,11 @@
+{
+  "endpoint": "health",
+  "concurrency": 4,
+  "requests": 100,
+  "errors": 0,
+  "ms": {
+    "50": 7.44,
+    "95": 17.75,
+    "99": 59.81
+  }
+}
