@@ -69,6 +69,10 @@ def web(q, official):
 def verify(answer, sources):
     used = set(map(int, re.findall(r"\[(\d+)\]", answer)))
     available = {x["id"] for x in sources}
+    cited_links = {x["url"].rstrip("/") for x in sources if x["id"] in used and x.get("url")}
+    links = {v.rstrip(".,;:!?)。।/") for v in re.findall(r"https?://[^\s<>\[\]()]+", answer)}
+    if used and not (used - available) and links - cited_links:
+        return "Link does not match cited URL"
     return (
         "No citation"
         if not used
@@ -115,11 +119,27 @@ def answer(req, sources, history, memory):
             ),
             ensure_ascii=False,
         )
+    limit = 240 if req.style.startswith("Brief") else 900
+    if grounded:
+        # Hold evidence-based answers until references have been checked.
+        system += (" Prefer the original publisher over third-party articles. "
+                   "For requested links copy the exact evidence URL and cite its own ID. "
+                   "If the evidence does not support an answer, ask for more context.")
+        for attempt in range(2):
+            full = "".join(generate(system, prompt, limit))
+            check = verify(full, sources)
+            if check.startswith("Source IDs match"):
+                yield dict(delta=full)
+                yield dict(done=True, verification=check, corrected=bool(attempt))
+                return
+            system += (" Previous draft rejected for " + check +
+                       ". Use only exact evidence links and matching [number] references.")
+        raise HTTPException(422, "Could not validate the references. Check the source passages or narrow the question.")
     full = ""
-    for part in generate(system, prompt, 180 if req.style.startswith("Brief") else 650):
+    for part in generate(system, prompt, limit):
         if part:
             full += part
             yield dict(delta=part)
     if not full.strip():
         raise HTTPException(502, "Empty response")
-    yield dict(done=True, verification=verify(full, sources) if grounded else None)
+    yield dict(done=True, verification=None)

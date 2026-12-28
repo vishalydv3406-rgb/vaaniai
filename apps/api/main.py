@@ -408,3 +408,23 @@ def agent_list():
 def language_list():
     return {"synthesis": speech.VOICES, "engine": "eSpeak NG",
             "recognition": "Whisper" if env("WHISPER_MODEL") else "provider or browser"}
+
+
+@app.post(prefix + "/evaluation/{language}")
+def evaluate_speech(language: Literal["en","hi","ta","te"], u=user):
+    """One explicit synthetic sample. No microphone or user history is used."""
+    import wave, io
+    from ai.metrics import SAMPLES, normalize, error_rate
+    ref = SAMPLES[language]
+    start = time.perf_counter()
+    data = synthesize(SpeechRequest(text=ref, language=language), u).body
+    with wave.open(io.BytesIO(data)) as w:
+        seconds = w.getnframes() / w.getframerate()
+    mid = time.perf_counter()
+    result = models.transcribe(data,language)["text"]
+    end = time.perf_counter()
+    a, b = normalize(ref), normalize(result)
+    return dict(language=language, reference=ref, hypothesis=result, synthetic=True,
+                duration_s=round(seconds,3), synthesis_ms=round(1000*(mid-start)),
+                transcription_ms=round(1000*(end-mid)), rtf=round((end-mid)/seconds,3),
+                wer=error_rate(a.split(),b.split()), cer=error_rate(a,b))

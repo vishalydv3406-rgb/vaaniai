@@ -251,3 +251,34 @@ def test_official_sources(monkeypatch):
             ["https://www.india.gov.in","https://example.org"]]})
     monkeypatch.setattr(agents.httpx,"post",search)
     assert [x["url"] for x in agents.web("services",True)]==["https://www.india.gov.in"]
+
+
+def test_held_citations(monkeypatch):
+    from apps.api.main import Ask
+    docs = [{"id":1,"url":"https://www.python.org/downloads/","text":"Python"}]
+    assert agents.verify("https://wrong.org [1]",docs)=="Link does not match cited URL"
+    drafts=iter(["bad [5]","https://www.python.org/downloads/ [1]"])
+    monkeypatch.setattr(agents,"generate",lambda *args:iter([next(drafts)]))
+    events=list(agents.answer(Ask(mode="Documents",text="Where?"),docs,[],[]))
+    assert events[-1]["corrected"]
+    assert "bad" not in "".join(e.get("delta","") for e in events)
+
+
+def test_reject_unsupported_answer(monkeypatch):
+    from fastapi import HTTPException
+    from apps.api.main import Ask
+    monkeypatch.setattr(agents,"generate",lambda *args:iter(["wrong [8]"]))
+    with pytest.raises(HTTPException) as ex:
+        list(agents.answer(Ask(mode="Documents",text="What?"),[{"id":1}],[],[]))
+    assert ex.value.status_code == 422
+
+
+def test_roundtrip_metrics(monkeypatch):
+    from ai.metrics import error_rate, normalize
+    from ai import models
+    assert error_rate("ab","abc")==0.5
+    assert error_rate(["a","b"],["b"])==0.5
+    assert normalize("नमस्ते।")=="नमस्ते"
+    monkeypatch.setattr(models,"transcribe",lambda data,lang:{"text":"नमस्ते आप कैसे हैं।"})
+    result=c.post(prefix+"/evaluation/hi",headers=account()).json()
+    assert result["cer"]==0 and result["wer"]==0 and result["duration_s"]>0
