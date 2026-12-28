@@ -1,0 +1,8 @@
+-r ../apps/api/requirements.txt
+torch>=2.8
+transformers>=4.55,<5
+sentence-transformers>=5,<6
+faster-whisper==1.2.1
+sacrebleu
+jiwer
+espeakng-loader

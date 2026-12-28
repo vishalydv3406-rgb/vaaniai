@@ -1,0 +1,12 @@
+fastapi==0.141.1
+uvicorn[standard]==0.52.1
+httpx==0.28.1
+python-multipart==0.0.32
+SQLAlchemy>=2.0,<2.1
+psycopg[binary]>=3.2,<4
+rank-bm25==0.2.2
+pypdf==6.21.4
+python-docx==1.2.0
+pypdfium2>=5,<6
+pillow>=12.2
+opentelemetry-instrumentation-fastapi
