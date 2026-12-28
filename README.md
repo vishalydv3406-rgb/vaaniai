@@ -2,7 +2,7 @@
 
 **Speak your language. Get things done.** A voice and text workspace for Indian languages, study materials and two-person translation.
 
-[Open VaaniAI](https://vaaniai-virid.vercel.app) · [API health](https://vaaniai-api.onrender.com/api/v1/health) · [Interactive API](https://vaaniai-api.onrender.com/docs) · [Mobile screenshot](docs/mobile.jpg) · [Security](SECURITY.md)
+[Open VaaniAI](https://vaaniai-virid.vercel.app) · [API health](https://vaaniai-api.onrender.com/api/v1/health) · [Interactive API](https://vaaniai-api.onrender.com/docs) · [Mobile screenshot](docs/mobile.jpg) · [Live speech evaluation](docs/speech.md) · [Security](SECURITY.md)
 
 ![VaaniAI desktop in Chromium](docs/desktop.jpg)
 
@@ -110,8 +110,8 @@ Deploy apps/web as Next.js on Vercel and the root Dockerfile on Render. Set NEXT
 
 | Input targets | Routing or retrieval smoke tests | ASR | Translation | Generation | TTS |
 |---|---|---|---|---|---|
-| English, Hinglish | Correct first lexical hit for one query each | Unverified | Unverified | Unverified | Unverified |
-| Hindi, Tamil, Telugu | Routing examples passed. Cross-script lexical queries missed | Unverified | Unverified | Unverified | Unverified |
+| English, Hinglish | Correct first lexical hit for one query each | English synthetic sample matched | Unverified | English smoke test passed | English WAV generated |
+| Hindi, Tamil, Telugu | Routing examples passed. Cross-script lexical queries missed | One synthetic sample per language matched after revision | Hindi to Tamil smoke test passed | Unverified | WAV generated for all three |
 | Bengali | Cross-script lexical query missed | Unverified | Unverified | Unverified | Unverified |
 | Marathi, Gujarati, Kannada, Malayalam, Punjabi, Urdu, Odia, Assamese, Sanskrit, Nepali, Konkani, Maithili, Sindhi, Kashmiri, Dogri, Bodo, Manipuri, Santali | Selectable targets only | Unverified | Unverified | Unverified | Unverified |
 
@@ -134,7 +134,7 @@ npm start
 
 Run the load script with the API running. In another terminal run `npm --prefix apps/web test` with both services up. Run `python scripts/check.py` from the repository root to check Git history and built JavaScript for common secret patterns.
 
-* 32 API and unit tests passed locally. Production build and TypeScript checks passed. Chromium at 1440×960 and 390×844 passed the task, upload, search and denial flows. Axe reported zero WCAG A/AA violations on the two landing-page scans.
+* 33 API and unit tests passed locally. Production build and TypeScript checks passed. Chromium at 1440×960 and 390×844 passed the task, upload, search and denial flows. Axe reported zero WCAG A/AA violations on the two landing-page scans.
 * [Local health test](docs/load.json) with four concurrent clients, 100 requests, zero errors. P50 7.44 ms, P95 17.75 ms, P99 59.81 ms. These measure local health checks only.
 * [Lexical baseline](docs/retrieval.json) over five passages and six original queries had Recall@1 and Recall@3 of 0.333, MRR 0.333. Hybrid metrics require embeddings. The fixture is too small to establish general quality.
 * With a configured model, run `python -m ai.evaluate language` for BLEU and chrF. Run `python -m ai.fixtures /tmp/vaani-audio` then `python -m ai.evaluate voice /tmp/vaani-audio` for synthetic WER, CER and real-time factor. Validate separately on consented human recordings.
