@@ -188,6 +188,7 @@ type Props = {
   level: RefObject<number>;
   input: string;
   setInput: (s: string) => void;
+  reviewCount: number;
   draft: string;
   write: (s: string) => void;
   send: () => void;
@@ -205,6 +206,7 @@ export default function Landing({
   level,
   input,
   setInput,
+  reviewCount,
   draft,
   write,
   send,
@@ -365,6 +367,12 @@ export default function Landing({
                     <X />
                   </button>
                 </div>
+              )}
+              {reviewCount > 0 && !active && (
+                <button className="push" onClick={() => go("Assistant", draft)}>
+                  Review {reviewCount} regional{" "}
+                  {reviewCount === 1 ? "phrase" : "phrases"}
+                </button>
               )}
               {draft && (
                 <div className="transcript">

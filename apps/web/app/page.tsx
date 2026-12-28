@@ -97,7 +97,12 @@ const icons = [
 ];
 import { deviceAnswer } from "./device";
 type Row = Record<string, any>;
+import { useMemo } from "react";
+import { DialectReview } from "./dialect-review";
+import { review, validEntries, type Entry } from "./dialect";
 const defaults = {
+  dialect: "All",
+  glossary: [] as Entry[],
   input: "auto",
   output: "en",
   rate: 1,
@@ -252,9 +257,11 @@ function Workspace() {
   };
   useEffect(() => {
     try {
+      const stored = JSON.parse(localStorage.getItem("settings") || "{}");
       setPrefs({
         ...defaults,
-        ...JSON.parse(localStorage.getItem("settings") || "{}"),
+        ...stored,
+        glossary: validEntries(stored?.glossary),
       });
       const copies = JSON.parse(
         localStorage.getItem("offline-replies") || "[]",
@@ -644,12 +651,17 @@ function Workspace() {
       }
     }
   }
+  const matches = useMemo(
+    () => review(draft, prefs.dialect, prefs.glossary),
+    [draft, prefs.dialect, prefs.glossary],
+  );
   const last = useRef(false);
   useEffect(() => {
     if (voice.state === "Listening" || voice.state === "Transcribing")
       last.current = true;
     else if (last.current && voice.state === "Idle") {
       last.current = false;
+      if (matches.length) return;
       const target = routeCommand(draft, modes);
       if (prefs.hands && target && !error) nav(target);
       else if (prefs.hands && draft && talk && !error) send();
@@ -869,6 +881,15 @@ function Workspace() {
               : "This action needs a server model."}
         </small>
       )}
+      {!busy && status === "Idle" && (
+        <DialectReview
+          text={draft}
+          write={write}
+          matches={matches}
+          prefs={prefs}
+          set={set}
+        />
+      )}
       {draft.trim() && !busy && status === "Idle" && (
         <DraftTools
           text={draft}
@@ -965,6 +986,7 @@ function Workspace() {
   if (home)
     return (
       <Landing
+        reviewCount={matches.length}
         ready={ready}
         go={(p, q) => {
           nav(p);

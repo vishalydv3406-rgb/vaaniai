@@ -4,6 +4,7 @@ The desktop and mobile checks run against a Next.js production build and local F
 
 | Surface | What was exercised |
 |---|---|
+| Dialect Intelligence | Native and Romanized text, longest matches, ambiguity, punctuation, protected spans and vocabulary overrides in Node. Browser checks cover choosing a meaning, undo, saving a phrase across reload and removal. Audio accent recognition is outside this feature. |
 | Landing and Assistant | Navigation, language switch, workflow preview, microphone denial, text entry and viewport fit. Automated WCAG A/AA checks covered the landing page only. |
 | Translate | English to Hindi station directions using the offline phrasebook, manual correction, speaker swap, Tamil phrase selection and availability of the replay control. |
 | Documents | Upload TXT and Markdown together, keep the draft, select a graph path, search source passages without generation and save a result. |

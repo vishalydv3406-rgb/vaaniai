@@ -85,6 +85,29 @@ try {
       await button("Expand sidebar").click();
     }
     const input = p.getByLabel("Message", { exact: true });
+    await input.fill("Ka haal ba? Kal meeting hai.");
+    const dialect = p.locator(".dialect-toggle");
+    await dialect.click();
+    await button("How are you").click();
+    await button("tomorrow").click();
+    await button("Undo last edit").click();
+    await fits();
+    await p.getByText("My phrases (0/50)", { exact: true }).click();
+    await p.getByLabel("Local expression").fill("meeting hai");
+    await p.getByLabel("Your meaning").fill("we meet");
+    await button("Save phrase").click();
+    await button("we meet").click();
+    await button("Done").click();
+    assert.equal(await input.inputValue(), "How are you? Kal we meet.");
+    await p.reload({ waitUntil: "networkidle" });
+    if (await button("Start Free Trial").isVisible())
+      await button("Start Free Trial").click();
+    await input.fill("meeting hai");
+    await dialect.click();
+    await button("we meet").waitFor();
+    await p.getByText("My phrases (1/50)", { exact: true }).click();
+    await button("Remove meeting hai").click();
+    await button("Done").click();
     await input.fill("kaise test@example.org");
     await p.getByText("Language & privacy check").click();
     await button("Use Hindi").click();

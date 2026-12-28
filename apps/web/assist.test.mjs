@@ -52,3 +52,46 @@ test("transcripts preserve scripts and omit incomplete responses", () => {
     "1. English → Hindi\nHello\nनमस्ते",
   );
 });
+import {
+  review,
+  remember,
+  replacePhrase,
+  validEntries,
+} from "./app/dialect.ts";
+test("Regional matches preserve script, spacing, punctuation and offsets", () => {
+  const text = "🎙 Ka  haal ba? का हाल बा! मन्ने, kaiku? கொஞ்சம் help pannunga.";
+  const found = review(text);
+  assert.deepEqual(
+    found.map((m) => m.label),
+    ["Bhojpuri", "Bhojpuri", "Haryanvi", "Dakhni", "Tanglish", "Tanglish"],
+  );
+  assert.equal(
+    replacePhrase(text, found[0], "How are you"),
+    "🎙 How are you? का हाल बा! मन्ने, kaiku? கொஞ்சம் help pannunga.",
+  );
+  assert.equal(review("samjha do na")[0].source, "samjha do na");
+  assert.equal(review(text, "Dakhni").length, 1);
+  assert.deepEqual(review(text, "Off"), []);
+});
+test("Ambiguity is explicit, protected and partial words stay untouched", () => {
+  assert.deepEqual(
+    review("kalpana kal_2 https://example.com/kal kal@example.org `kal`"),
+    [],
+  );
+  const text = "kal, कल!";
+  const [m, n] = review(text);
+  assert.deepEqual(m.choices.slice(0, 2), ["yesterday", "tomorrow"]);
+  assert.equal(replacePhrase(text, n, "tomorrow"), "kal, tomorrow!");
+  assert.equal(replacePhrase("edited", n, "tomorrow"), "edited");
+});
+test("Personal phrases override defaults and are never expanded recursively", () => {
+  const list = remember(
+    remember([], "kal", "yesterday"),
+    " KAL ",
+    "kal morning",
+  );
+  assert.equal(list.length, 1);
+  assert.deepEqual(review("kal", "All", list)[0].choices, ["kal morning"]);
+  assert.deepEqual(validEntries([null, {}, ...list]), list);
+  assert.equal(review("kal", "Off", list).length, 0);
+});

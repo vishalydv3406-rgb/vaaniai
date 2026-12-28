@@ -6,6 +6,14 @@
 
 ![VaaniAI desktop in Chromium](docs/desktop.jpg)
 
+## Dialect Intelligence
+
+Open the Assistant and select **Dialect Intelligence** above the message box. Try `Ka haal ba? Kal meeting hai.` Choose a meaning for each listed expression, undo the last replacement if needed, then select **Done** and edit or send your draft. A match pauses hands-free sending. You can limit suggestions to one phrase set, use only **My phrases**, or turn review off.
+
+The browser checks typed text and completed transcripts against a small dictionary of Bhojpuri, Haryanvi, Dakhni, Hinglish and Tanglish expressions. These labels describe possible usage, not a speaker’s identity. The feature cannot recognize accents from audio or correct every transcription. No model or API key is needed for phrase review. Voice transcription and sending still follow the selected workspace settings.
+
+**My phrases** stores up to 50 custom mappings in local browser settings. They are included in settings exports. Remove individual entries in the same panel. Sending a draft shares its final wording with the selected provider.
+
 ## What runs
 
 | Workflow | Implementation | Verification boundary |
