@@ -637,3 +637,59 @@
 .app .task-board :is(input[type="search"], input[aria-label="Task"]) {
   flex: 1 1 200px;
 }
+.app .sidebar.narrow {
+  min-width: 58px;
+  width: 58px;
+  padding-right: 10px;
+}
+.app .sidebar.narrow span {
+  display: none;
+}
+.app .sidebar.narrow button {
+  justify-content: center;
+}
+.app .comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 12px 0;
+}
+.app .comparison article {
+  padding: 14px;
+  max-height: 420px;
+  overflow: auto;
+}
+.app .draft-review {
+  padding: 0 4px;
+  max-height: 32dvh;
+  overflow: auto;
+}
+.app .draft-review p {
+  font-size: 1em;
+  padding-block: 6px;
+}
+.app .draft-review summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+.app .draft-review summary::before {
+  content: "＋";
+  margin-right: 6px;
+}
+.app .draft-review[open] summary::before {
+  content: "−";
+}
+.app .panel details > form.row select {
+  width: min(100%, 230px);
+}
+@media (max-width: 760px) {
+  .app .comparison {
+    grid-template-columns: 1fr;
+  }
+  .app .comparison article {
+    max-height: 270px;
+  }
+}

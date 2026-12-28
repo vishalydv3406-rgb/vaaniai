@@ -20,6 +20,16 @@
 
 Device assistant replies use the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) where available. Device translation uses the [Translator API](https://developer.chrome.com/docs/ai/translator-api). Both check availability and can require a model download. These replies stay in the current view. Server-based AI needs a network connection. The PWA caches the shell and static assets. It does not cache private API responses.
 
+## New workspace tools
+
+* **Documents → Compare two documents** searches the selected files separately for a common topic. Compare page excerpts, review shared terms, export JSON or move the excerpts into Study. This uses two retrieval requests. Vector-indexed files may require an embedding provider. Word overlap does not establish agreement or correctness.
+* **Study and Lecture → Practice quiz** asks for missing terms from the source, checks spelling after trimming, Unicode normalization and case folding, then shows missed terms. Scoring runs locally and resets on a new analysis.
+* **Language & privacy check** appears above a nonempty idle draft. Script and romanized word hints suggest input languages. Shared scripts can give multiple choices. Review the draft and choose whether to mask possible email, Indian mobile, PAN and 12-digit ID patterns. This option cannot protect recordings, files, previous messages or text automatically sent by hands-free mode.
+* **Settings → Text-only composer** hides voice capture controls and disables automatic speech. Manual playback remains available. The desktop sidebar collapses to icons. In hands-free mode, navigation accepts English page names and selected Hindi, romanized Hindi, Tamil and Telugu commands for Tasks, History, Documents, Settings and Translate. Recognition depends on the selected speech provider.
+* **Translate** can copy the conversation or download a plain-text transcript alongside the existing JSON export. Corrections are included. **Analytics** groups completed requests by recorded agent with mean latency and cache hit percentages. Missing data produces no agent rows.
+
+See the [remaining scope and test boundaries](docs/website-checks.md) before making capability claims.
+
 ## Using the new controls
 
 * **Study and Lecture** build extractive notes and fill-in-the-blank cards locally. Paste notes into Message, then select **Create revision notes offline**. These tools use term frequency and original sentences. Send uses the selected model separately.

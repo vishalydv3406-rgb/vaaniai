@@ -7,6 +7,14 @@ import {
 } from "@tanstack/react-query";
 import { Correction, Workbench } from "./workbench";
 import TaskBoard, { type Task } from "./task-board";
+import {
+  DraftTools,
+  Comparison,
+  TranscriptTools,
+  AgentMetrics,
+} from "./extras";
+import { routeCommand } from "./assist";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Landing from "./landing";
 import {
   Mic,
@@ -102,6 +110,8 @@ const defaults = {
   style: "Brief",
   level: "Beginner",
   hands: false,
+  compact: false,
+  textOnly: false,
   local: false,
   whisper: false,
   profile: "",
@@ -612,7 +622,7 @@ function Workspace() {
       }
       if (!msg.done) throw Error("Response interrupted");
       if (translate && action === "Translate") flip(!turn);
-      if (prefs.auto || prefs.hands)
+      if (!prefs.textOnly && (prefs.auto || prefs.hands))
         voice.speak(
           msg.answer,
           output,
@@ -640,14 +650,7 @@ function Workspace() {
       last.current = true;
     else if (last.current && voice.state === "Idle") {
       last.current = false;
-      const target = modes.find(
-        (p) =>
-          draft
-            .trim()
-            .toLowerCase()
-            .replace(/[.!?]+$/, "") ===
-          "open " + p.toLowerCase(),
-      );
+      const target = routeCommand(draft, modes);
       if (prefs.hands && target && !error) nav(target);
       else if (prefs.hands && draft && talk && !error) send();
     }
@@ -866,8 +869,18 @@ function Workspace() {
               : "This action needs a server model."}
         </small>
       )}
+      {draft.trim() && !busy && status === "Idle" && (
+        <DraftTools
+          text={draft}
+          write={write}
+          choose={(code) => {
+            if (translate && code === output) swap();
+            else set(translate && turn ? { output: code } : { input: code });
+          }}
+        />
+      )}
       <div className="row box">
-        {mic}
+        {!prefs.textOnly && mic}
         <textarea
           rows={1}
           dir="auto"
@@ -918,14 +931,18 @@ function Workspace() {
         )}
       </div>
       <div className="row wrap">
-        <button onClick={() => audio.current?.click()}>
-          <Headphones size={16} />
-          Upload audio
-        </button>
-        <button onClick={() => set({ auto: !prefs.auto })}>
-          <Volume2 size={16} />
-          Read aloud {prefs.auto ? "on" : "off"}
-        </button>
+        {!prefs.textOnly && (
+          <>
+            <button onClick={() => audio.current?.click()}>
+              <Headphones size={16} />
+              Upload audio
+            </button>
+            <button onClick={() => set({ auto: !prefs.auto })}>
+              <Volume2 size={16} />
+              Read aloud {prefs.auto ? "on" : "off"}
+            </button>
+          </>
+        )}
         {voice.state === "Preparing speech" && (
           <button onClick={voice.stop}>Stop playback</button>
         )}
@@ -1112,17 +1129,35 @@ function Workspace() {
         )}
         <div className="workspace">
           {!full && (
-            <div className="sidebar">
+            <div className={"sidebar" + (prefs.compact ? " narrow" : "")}>
+              <button
+                aria-label={
+                  prefs.compact ? "Expand sidebar" : "Collapse sidebar"
+                }
+                aria-expanded={!prefs.compact}
+                onClick={() => set({ compact: !prefs.compact })}
+              >
+                {prefs.compact ? (
+                  <PanelLeftOpen size={18} />
+                ) : (
+                  <>
+                    <PanelLeftClose size={18} />
+                    Collapse
+                  </>
+                )}
+              </button>
               {modes.map((p, i) => {
                 const Icon = icons[i];
                 return (
                   <button
+                    aria-label={p}
+                    title={p}
                     className={page === p ? "chosen" : ""}
                     key={p}
                     onClick={() => nav(p)}
                   >
                     <Icon size={17} />
-                    {p}
+                    <span>{p}</span>
                   </button>
                 );
               })}
@@ -1171,6 +1206,7 @@ function Workspace() {
                 {translate && (
                   <>
                     <Phrases play={play} />
+                    {!busy && <TranscriptTools rows={messages} />}
                     {saved.some((x) => x.translation) && (
                       <details className="extras">
                         <summary>My saved translations</summary>
@@ -1278,7 +1314,7 @@ function Workspace() {
                         Replay conversation
                       </button>
                       <button
-                        disabled={!messages.length}
+                        disabled={busy || !messages.length}
                         onClick={() => download(messages)}
                       >
                         Export turns
@@ -1361,6 +1397,16 @@ function Workspace() {
                         Use Gemini embeddings for new files · up to 12 passages
                       </label>
                     )}
+                    {files.length > 1 && (
+                      <Comparison
+                        key={files.map((f) => f.id).join(",")}
+                        files={files}
+                        study={(text) => {
+                          nav("Study");
+                          write(text);
+                        }}
+                      />
+                    )}
                     {edges.length > 0 && (
                       <details>
                         <summary>Concept links · shared passages</summary>
@@ -1422,7 +1468,9 @@ function Workspace() {
                   !docs &&
                   !["Lecture", "Meeting"].includes(page) && (
                     <div className="empty">
-                      <Orb state={status} level={voice.level} />
+                      {!prefs.textOnly && (
+                        <Orb state={status} level={voice.level} />
+                      )}
                       <h2>
                         {status === "Idle"
                           ? "What’s on your mind?"
@@ -1644,7 +1692,7 @@ function Workspace() {
                     </div>
                   </article>
                 ))}
-                {messages.length > 1 && !translate && !docs && (
+                {messages.length > 0 && !translate && !docs && (
                   <div className="row wrap">
                     <button
                       onClick={() =>
@@ -1880,6 +1928,7 @@ function Workspace() {
                 <button className="outline" onClick={() => download(reading)}>
                   Export timings
                 </button>
+                <AgentMetrics rows={reading} />
                 <Trace rows={reading} />
                 {h?.speech && <Evaluation />}
               </>
@@ -1889,12 +1938,31 @@ function Workspace() {
                 <p>Input → Output</p>
                 {tools}
                 <div className="settings">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={prefs.textOnly}
+                      onChange={(e) => {
+                        voice.stop();
+                        set({
+                          textOnly: e.target.checked,
+                          hands: false,
+                          auto: false,
+                        });
+                      }}
+                    />{" "}
+                    Text-only composer · hide recording and disable automatic
+                    speech
+                  </label>
                   {(
                     ["large", "contrast", "light", "auto", "hands"] as const
                   ).map((k, i) => (
                     <label key={k}>
                       <input
                         type="checkbox"
+                        disabled={
+                          prefs.textOnly && (k === "auto" || k === "hands")
+                        }
                         checked={prefs[k]}
                         onChange={() => set({ [k]: !prefs[k] })}
                       />
@@ -1904,7 +1972,7 @@ function Workspace() {
                           "High contrast",
                           "Light theme",
                           "Read aloud",
-                          "Hands-free • auto-send transcripts and resume after playback. Say “open tasks” or “open” followed by a page name.",
+                          "Hands-free • auto-send transcripts and resume after playback. Say “open tasks”, “टास्क खोलो”, “tasks kholo”, “பணிகளைத் திற” or “పనులు తెరువు”.",
                         ][i]
                       }
                     </label>

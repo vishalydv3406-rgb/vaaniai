@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { download } from "./client";
+import { Quiz } from "./extras";
 import { insights } from "./insights";
 
 export function Workbench({
@@ -13,6 +14,7 @@ export function Workbench({
   add: (s: string) => void;
   existing: string[];
 }) {
+  const [version, bump] = useState(0);
   const [result, set] = useState<ReturnType<typeof insights>>();
   const [index, move] = useState(0),
     [revealed, show] = useState(false),
@@ -35,6 +37,7 @@ export function Workbench({
         className="primary"
         disabled={!text.trim() || tooLong}
         onClick={() => {
+          bump((v) => v + 1);
           set(insights(text));
           move(0);
           show(false);
@@ -92,6 +95,9 @@ export function Workbench({
               <p dir="auto">
                 {result.concepts.join(" · ") || "No terms found."}
               </p>
+              {result.cards.length > 0 && (
+                <Quiz key={version} cards={result.cards} />
+              )}
               <h3>Practice cards</h3>
               {card ? (
                 <article>

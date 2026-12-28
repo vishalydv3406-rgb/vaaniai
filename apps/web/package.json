@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node e2e.mjs",
+    "test": "node --test assist.test.mjs && node e2e.mjs",
     "build": "node prepare.mjs && next build --webpack",
     "start": "next start",
     "dev": "node prepare.mjs && next dev --webpack",

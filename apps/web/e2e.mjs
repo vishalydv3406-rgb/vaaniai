@@ -80,7 +80,19 @@ try {
     await p.locator("main").getByRole("alert").waitFor({ timeout: 15000 });
     await button("Dismiss").click();
     await button("Start Free Trial").click();
-    await p.getByLabel("Message", { exact: true }).fill("Hello");
+    if (width > 1030) {
+      await button("Collapse sidebar").click();
+      await button("Expand sidebar").click();
+    }
+    const input = p.getByLabel("Message", { exact: true });
+    await input.fill("kaise test@example.org");
+    await p.getByText("Language & privacy check").click();
+    await button("Use Hindi").click();
+    assert.equal(await p.getByLabel("Input language").inputValue(), "hi");
+    await button("Mask 1 possible identifiers").click();
+    assert.equal(await input.inputValue(), "kaise [email]");
+    await p.getByText("Language & privacy check").click();
+    await input.fill("Hello");
     await fits();
     await button("Translate").click();
     await button("Swap speakers").click();
@@ -108,6 +120,12 @@ try {
       .getByText("रेलवे स्टेशन कहाँ है?")
       .waitFor();
     assert(await button("Replay conversation").isEnabled());
+    const transcript = p.waitForEvent("download");
+    await button("Download TXT").click();
+    const contents = await (
+      await import("node:fs/promises")
+    ).readFile(await (await transcript).path(), "utf8");
+    assert(contents.includes("रेलवे स्टेशन कहाँ है?"));
     await fits();
     await visit("Lecture");
     await message.fill(
@@ -116,6 +134,13 @@ try {
     await button("Create revision notes offline").click();
     await button("Reveal answer").click();
     await button("Mark learned").click();
+    await p.getByText(/Practice quiz ·/).click();
+    await p.getByLabel("Missing term").fill("intentionally incorrect");
+    await button("Check answer").click();
+    await p.getByText(/Expected term/).waitFor();
+    await button("Next question").click();
+    await p.getByText(/Score · 0 of 1/).waitFor();
+    await p.getByText(/Practice quiz ·/).click();
     await button("Next card").click();
     await p.getByText(/1 learned/).waitFor();
     await fits();
@@ -165,6 +190,11 @@ try {
     await button("Reopen").waitFor();
     await fits();
     await button("Settings").click();
+    await p.getByLabel(/Text-only composer/).check();
+    await visit("Assistant");
+    assert.equal(await button("Start microphone").count(), 0);
+    await button("Settings").click();
+    await p.getByLabel(/Text-only composer/).uncheck();
     await fits();
     for (const section of [
       "Research",
@@ -184,7 +214,7 @@ try {
       await fits();
       if (section === "Memory") {
         await p
-          .getByLabel("Memory", { exact: true })
+          .getByRole("textbox", { name: "Memory", exact: true })
           .fill("Use short explanations");
         await button("Remember").click();
         await p
@@ -226,6 +256,13 @@ try {
       .waitFor({ timeout: 90000 });
     assert.equal(await message.inputValue(), "preserve this draft");
     await button("Search all documents (2)").waitFor();
+    await p.getByText("Compare two documents").click();
+    await p.getByLabel("Comparison topic").fill("deadlock queue");
+    await button("Compare passages").click();
+    await p.locator(".comparison").waitFor();
+    assert.equal(await p.locator(".comparison blockquote").count(), 2);
+    await fits();
+    await p.getByText("Compare two documents").click();
     await p.getByText(/Concept links/).click();
     await p.getByLabel("Start concept").selectOption("deadlock");
     await p.getByLabel("End concept").selectOption("resources");

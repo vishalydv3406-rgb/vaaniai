@@ -20,3 +20,14 @@ Language testing remains sample-based. See [speech samples](speech.md). This pas
 ## Offline data and task regression checks
 
 The Chromium tests also edit a task, filter overdue tasks, inspect the downloaded JSON, then mark the task complete and reload. The offline test saves a document search and translation, disconnects, reloads and looks up a word that only appears in a saved excerpt. It also reuses the saved phrase without calling a model. Browser storage failures and late search responses are tested separately.
+
+## Additional checks and remaining scope
+
+Use Node 24 to run `node --test assist.test.mjs` from `apps/web`. The tests exercise script suggestions, masking, navigation commands and transcript formatting. The browser tests cover the sidebar, text-only composer, correction export, comparison of two uploaded files and a scored question. The backend suite uses test doubles for external services.
+
+| Original brief | Remaining work |
+|---|---|
+| Language and voice | Evaluate all 23 languages with speakers, including mixed-language recognition. Script hints and romanized keywords can be ambiguous. The current speech interface is turn-based with a 2D audio visualization. Neural streaming playback, speaker separation and simultaneous translation remain open. |
+| Retrieval | Side-by-side excerpts, graph paths and keyword overlap help review evidence. General cross-language retrieval still needs broader evaluation, learned reranking and claim-level verification. |
+| Agents and memory | Routing, approved preferences and recent context exist. Adaptive memory ranking, semantic cache invalidation, offline change synchronization and full agent success metrics remain open. |
+| Accounts and platform | Google OAuth configuration, identity deletion, normalized vector storage, distributed queues, provider cost tracking and production load testing are outstanding. |
