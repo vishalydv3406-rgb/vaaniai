@@ -44,13 +44,23 @@ try {
       "axe violations",
       result.violations.map((v) => v.id),
     );
-    assert.equal(result.violations.length,0);
-    assert(await p.evaluate(()=>new Promise(resolve=>{
-      const w=new Worker('/inference.js',{type:'module'});
-      w.onmessage=e=>{resolve(e.data.ready);w.terminate()};
-      w.onerror=()=>resolve(false);w.postMessage({type:'probe'});
-      setTimeout(()=>resolve(false),15000);
-    })), "Local inference worker did not initialize");
+    assert.equal(result.violations.length, 0);
+    assert(
+      await p.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const w = new Worker("/inference.js", { type: "module" });
+            w.onmessage = (e) => {
+              resolve(e.data.ready);
+              w.terminate();
+            };
+            w.onerror = () => resolve(false);
+            w.postMessage({ type: "probe" });
+            setTimeout(() => resolve(false), 15000);
+          }),
+      ),
+      "Local inference worker did not initialize",
+    );
     await button("Start speaking").click();
     await p.locator("main").getByRole("alert").waitFor({ timeout: 15000 });
     await button("Dismiss").click();
@@ -71,7 +81,7 @@ try {
     await button("Open app").click();
     await button("Tasks").click();
     await p.getByText("Read chapter 2").waitFor();
-    await p.getByLabel("Reminder",{exact:true}).fill("Test scheduled task");
+    await p.getByLabel("Reminder", { exact: true }).fill("Test scheduled task");
     await p.getByLabel("Remind at").fill("2025-01-01T12:30");
     await button("Schedule").click();
     await p.getByText(/Due now/).waitFor();
@@ -96,6 +106,16 @@ try {
     await button("Search passages without AI").click();
     await p.getByText("Matching passages").waitFor();
     await fits();
+    await button("Save offline").click();
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    await context.setOffline(true);
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await button("Open app").click();
+    if (width === 390) await button("Menu").click();
+    await button("History").click();
+    await p.getByText(/Saved on this device · 1/).click();
+    await p.getByText("Matching passages").waitFor();
+    await context.setOffline(false);
     assert.deepEqual(errors, []);
     console.log(width, "passed");
     await context.close();

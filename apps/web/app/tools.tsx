@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { call } from "./client";
+import { call, download } from "./client";
 type Row = Record<string, any>;
 export function CloudTasks({
   rows,
@@ -267,4 +267,101 @@ export function Trace({ rows }: { rows: Row[] }) {
       ))}
     </details>
   );
+}
+
+export function Evaluation() {
+  const [language, set] = useState("en"),
+    [rows, record] = useState<Row[]>([]),
+    [busy, wait] = useState(false),
+    [error, warn] = useState("");
+  async function measure() {
+    wait(true);
+    warn("");
+    try {
+      const result = await call("/evaluation/" + language, {});
+      record((prev) => [result, ...prev]);
+    } catch (e) {
+      warn((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="extras">
+      <h3>Speech evaluation</h3>
+      <p>
+        Generate one synthetic eSpeak sample and transcribe it with the server
+        model. Each run uses the configured provider quota. Lower error rates
+        are better. These tests do not measure human speech.
+      </p>
+      <div className="row wrap">
+        <select
+          aria-label="Evaluation language"
+          value={language}
+          disabled={busy}
+          onChange={(e) => set(e.target.value)}
+        >
+          {["en", "hi", "ta", "te"].map((v, i) => (
+            <option value={v} key={v}>
+              {["English", "Hindi", "Tamil", "Telugu"][i]}
+            </option>
+          ))}
+        </select>
+        <button disabled={busy} className="primary" onClick={measure}>
+          {busy ? "Measuring…" : "Run speech test"}
+        </button>
+        {!!rows.length && (
+          <button onClick={() => download(rows)}>Export speech results</button>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {rows.map((r, i) => (
+        <article key={i} className="message">
+          <p>Reference · {r.reference}</p>
+          <p>Transcript · {r.hypothesis}</p>
+          <strong>
+            WER {Math.round(r.wer * 100)}% · CER {Math.round(r.cer * 100)}%
+          </strong>
+          <p>
+            Synthesis {r.synthesis_ms} ms · transcription {r.transcription_ms}{" "}
+            ms · RTF {r.rtf}
+          </p>
+        </article>
+      ))}
+    </section>
+  );
+}
+export function calendar(text: string, due: string) {
+  const event = new Date(due);
+  if (!Number.isFinite(event.getTime())) return;
+  const stamp = (d: Date) =>
+    d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const summary = text
+    .replaceAll("\\", "\\\\")
+    .replace(/[,;]/g, (c) => "\\" + c)
+    .replace(/[\r\n]+/g, " ");
+  const data = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//VaaniAI//Tasks//EN",
+    "BEGIN:VEVENT",
+    "UID:" + crypto.randomUUID() + "@vaani",
+    "DTSTAMP:" + stamp(new Date()),
+    "DTSTART:" + stamp(event),
+    "DTEND:" + stamp(new Date(+event + 900000)),
+    "SUMMARY:" + summary,
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    "TRIGGER:PT0S",
+    "DESCRIPTION:Reminder",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([data], { type: "text/calendar" }));
+  link.download = "vaani-reminder.ics";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1500);
 }

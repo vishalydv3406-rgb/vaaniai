@@ -69,8 +69,17 @@ def web(q, official):
 def verify(answer, sources):
     used = set(map(int, re.findall(r"\[(\d+)\]", answer)))
     available = {x["id"] for x in sources}
-    cited_links = {x["url"].rstrip("/") for x in sources if x["id"] in used and x.get("url")}
-    links = {v.rstrip(".,;:!?)。।/") for v in re.findall(r"https?://[^\s<>\[\]()]+", answer)}
+    def canonical(url):
+        from urllib.parse import urlsplit
+        url = url.rstrip(".,;:!?)。।")
+        try:
+            u = urlsplit(url if "://" in url else "https://" + url)
+            return (u.netloc.lower().removeprefix("www."), u.path.rstrip("/"), u.query)
+        except ValueError:
+            return ("invalid",url,"")
+    cited_links = {canonical(x["url"]) for x in sources if x["id"] in used and x.get("url")}
+    pattern = r"(?i)https?://[^\s<>\[\]()]+|\b(?:[\w-]+\.)+(?:org|in|com|net|gov|edu|io|dev|ai)\b(?:/[^\s<>\[\]()]*)?"
+    links = {canonical(v) for v in re.findall(pattern,answer)} if any(x.get("url") for x in sources) else set()
     if used and not (used - available) and links - cited_links:
         return "Link does not match cited URL"
     return (
@@ -123,7 +132,7 @@ def answer(req, sources, history, memory):
     if grounded:
         # Hold evidence-based answers until references have been checked.
         system += (" Prefer the original publisher over third-party articles. "
-                   "For requested links copy the exact evidence URL and cite its own ID. "
+                   "For requested links copy a complete https:// evidence URL and cite its own ID. Never abbreviate domains. "
                    "If the evidence does not support an answer, ask for more context.")
         for attempt in range(2):
             full = "".join(generate(system, prompt, limit))

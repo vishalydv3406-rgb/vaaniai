@@ -1,31 +1,65 @@
-const version = "vaani-shell-1";
-self.addEventListener("install", (e) =>
-  e.waitUntil(
-    caches
-      .open(version)
-      .then((c) => c.addAll(["/", "/mark.svg", "/manifest.webmanifest"])),
+const version = "vaani-shell-2";
+self.addEventListener("install", (event) =>
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(version);
+      const shell = await fetch("/", { cache: "reload" });
+      if (!shell.ok) throw Error("App unavailable");
+      const html = await shell.clone().text();
+      const assets = [
+        ...html.matchAll(/(?:href|src)="(\/_next\/static\/[^"]+)"/g),
+      ].map((m) => m[1]);
+      await cache.addAll([
+        ...new Set([
+          "/mark.svg",
+          "/manifest.webmanifest",
+          "/inference.js",
+          ...assets,
+        ]),
+      ]);
+      await cache.put("/", shell);
+      await self.skipWaiting();
+    })(),
   ),
 );
-self.addEventListener("fetch", (e) => {
-  let u = new URL(e.request.url);
+self.addEventListener("activate", (event) =>
+  event.waitUntil(
+    (async () => {
+      for (const name of await caches.keys())
+        if (name.startsWith("vaani-shell-") && name !== version)
+          await caches.delete(name);
+      await self.clients.claim();
+    })(),
+  ),
+);
+self.addEventListener("fetch", (event) => {
+  const r = event.request,
+    u = new URL(r.url);
   if (
+    r.method !== "GET" ||
     u.origin !== location.origin ||
-    e.request.method !== "GET" ||
-    (!u.pathname.startsWith("/_next/static/") &&
-      u.pathname !== "/" &&
-      u.pathname !== "/mark.svg") ||
-    u.searchParams.has("_rsc")
+    u.search ||
+    r.headers.has("authorization")
   )
     return;
-  e.respondWith(
-    fetch(e.request)
-      .then((r) => {
-        if (r.ok) {
-          let copy = r.clone();
-          caches.open(version).then((c) => c.put(e.request, copy));
-        }
-        return r;
-      })
-      .catch(() => caches.match(e.request)),
+  if (
+    !["/", "/mark.svg", "/manifest.webmanifest", "/inference.js"].includes(
+      u.pathname,
+    ) &&
+    !u.pathname.startsWith("/_next/static/") &&
+    !u.pathname.startsWith("/runtime/")
+  )
+    return;
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(version);
+      try {
+        const response = await fetch(r);
+        if (response.ok) await cache.put(r, response.clone()).catch(() => {});
+        return response;
+      } catch {
+        return (await cache.match(r)) || Response.error();
+      }
+    })(),
   );
 });

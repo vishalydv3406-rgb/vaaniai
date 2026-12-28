@@ -55,7 +55,14 @@ import {
   modes,
 } from "./client";
 import { inference, release } from "./local";
-import { Phrases, Graph, CloudTasks, Trace } from "./tools";
+import {
+  Evaluation,
+  calendar,
+  Phrases,
+  Graph,
+  CloudTasks,
+  Trace,
+} from "./tools";
 import { useVoice } from "./audio";
 import Orb from "./orb";
 const client = new QueryClient();
@@ -201,6 +208,15 @@ function Workspace() {
     source = translate && prefs.input === "auto" ? "hi" : prefs.input,
     input = translate && turn ? prefs.output : source,
     output = translate && turn ? source : prefs.output;
+  const [saved, saveOffline] = useState<Row[]>([]);
+  function keep(rows: Row[]) {
+    try {
+      localStorage.setItem("offline-replies", JSON.stringify(rows));
+      saveOffline(rows);
+    } catch {
+      warn("Device storage is full. Remove a saved reply first.");
+    }
+  }
   const [progress, report] = useState(""),
     [semantic, indexDense] = useState(false),
     [feedback, rated] = useState<string[]>([]);
@@ -237,6 +253,7 @@ function Workspace() {
         ...defaults,
         ...JSON.parse(localStorage.getItem("settings") || "{}"),
       });
+      saveOffline(JSON.parse(localStorage.getItem("offline-replies") || "[]"));
       tasks(JSON.parse(localStorage.getItem("tasks") || "[]"));
     } catch {}
     init(true);
@@ -496,7 +513,16 @@ function Workspace() {
       last.current = true;
     else if (last.current && voice.state === "Idle") {
       last.current = false;
-      if (prefs.hands && draft && talk && !error) send();
+      const target = modes.find(
+        (p) =>
+          draft
+            .trim()
+            .toLowerCase()
+            .replace(/[.!?]+$/, "") ===
+          "open " + p.toLowerCase(),
+      );
+      if (prefs.hands && target && !error) nav(target);
+      else if (prefs.hands && draft && talk && !error) send();
     }
   }, [voice.state, draft]);
   async function attach(f: File) {
@@ -1001,7 +1027,9 @@ function Workspace() {
                       </button>
                       <p>
                         PDF, DOCX, TXT, CSV, Markdown or images · 6 MB each.{" "}
-                        {h?.dense ? "Hybrid search" : "Keyword search"}
+                        {h?.dense || files.some((f) => f.dense)
+                          ? "Hybrid search available"
+                          : "Keyword search"}
                       </p>
                       {files.map((x) => (
                         <div className="row" key={x.id}>
@@ -1009,7 +1037,8 @@ function Workspace() {
                             className={doc === x.id ? "chosen" : ""}
                             onClick={() => pick(doc === x.id ? "" : x.id)}
                           >
-                            {x.name} · {x.count} passages
+                            {x.name} · {x.count} passages{" "}
+                            {x.dense ? "· Indexed vectors" : ""}
                           </button>
                           <button
                             aria-label="Delete file"
@@ -1230,6 +1259,33 @@ function Workspace() {
                               </button>
                             ))
                           ))}
+                        {x.answer && !busy && (
+                          <button
+                            disabled={saved.some(
+                              (y) =>
+                                y.question === x.question &&
+                                y.answer === x.answer,
+                            )}
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  "Save this question and answer in plain text on this browser? Anyone using this browser profile can read it, even after sign-out.",
+                                )
+                              )
+                                keep([
+                                  {
+                                    question: x.question,
+                                    answer: x.answer,
+                                    language: x.language,
+                                    id: crypto.randomUUID(),
+                                  },
+                                  ...saved,
+                                ]);
+                            }}
+                          >
+                            Save offline
+                          </button>
+                        )}
                         <button onClick={() => write(x.question)}>Edit</button>
                         <button
                           disabled={busy}
@@ -1314,6 +1370,11 @@ function Workspace() {
                         {x.text}
                       </label>
                       <small>{x.due?.replace("T", " ")}</small>
+                      {x.due && (
+                        <button onClick={() => calendar(x.text, x.due)}>
+                          Calendar file
+                        </button>
+                      )}
                       <button
                         aria-label="Delete task"
                         onClick={() => {
@@ -1390,6 +1451,25 @@ function Workspace() {
                     </div>
                   ))}
                 </>
+              )}
+              {page === "History" && saved.length > 0 && (
+                <details className="extras">
+                  <summary>Saved on this device · {saved.length}</summary>
+                  {saved.map((x) => (
+                    <article key={x.id} className="message">
+                      <strong dir="auto">{x.question}</strong>
+                      <p dir="auto">{x.answer}</p>
+                      <button
+                        onClick={() => {
+                          if (confirm("Remove this device copy?"))
+                            keep(saved.filter((y) => y.id !== x.id));
+                        }}
+                      >
+                        Remove offline copy
+                      </button>
+                    </article>
+                  ))}
+                </details>
               )}
               {page === "History" && (
                 <>
@@ -1472,6 +1552,7 @@ function Workspace() {
                     Export timings
                   </button>
                   <Trace rows={reading} />
+                  {h?.speech && <Evaluation />}
                 </>
               )}
               {page === "Settings" && (
@@ -1494,7 +1575,7 @@ function Workspace() {
                             "High contrast",
                             "Light theme",
                             "Read aloud",
-                            "Hands-free • auto-send voice transcripts and resume after playback",
+                            "Hands-free • auto-send transcripts and resume after playback. Say “open tasks” or “open” followed by a page name.",
                           ][i]
                         }
                       </label>
@@ -1703,7 +1784,9 @@ function Workspace() {
                       className="outline"
                       onClick={() =>
                         call("/export")
-                          .then((server) => download({ server, todo, prefs }))
+                          .then((server) =>
+                            download({ server, todo, prefs, saved }),
+                          )
                           .catch(fail)
                       }
                     >
@@ -1725,6 +1808,7 @@ function Workspace() {
                             sessionStorage.removeItem("consent");
                             release();
                             if (!signed) localStorage.removeItem("guest");
+                            keep([]);
                             tasks([]);
                             setPrefs(defaults);
                             nav("Home");

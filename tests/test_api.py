@@ -282,3 +282,9 @@ def test_roundtrip_metrics(monkeypatch):
     monkeypatch.setattr(models,"transcribe",lambda data,lang:{"text":"नमस्ते आप कैसे हैं।"})
     result=c.post(prefix+"/evaluation/hi",headers=account()).json()
     assert result["cer"]==0 and result["wer"]==0 and result["duration_s"]>0
+
+
+def test_bare_links():
+    docs=[{"id":1,"url":"https://www.python.org/downloads/"},{"id":2,"url":"https://wiki.python.org/"}]
+    assert agents.verify("python.org/downloads [2].",docs)=="Link does not match cited URL"
+    assert agents.verify("python.org/downloads [1].",docs).startswith("Source IDs match")

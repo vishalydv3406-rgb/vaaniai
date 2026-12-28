@@ -10,15 +10,25 @@
 
 | Workflow | Implementation | Verification boundary |
 |---|---|---|
-| Assistant and study | Mode routing, streaming SSE, WebSocket conversation, recent context and explicit memories | API stream tests use test doubles. Hosted generation needs a provider. |
+| Assistant and study | Mode routing, streaming SSE, WebSocket conversation, recent context and explicit memories | API stream tests use test doubles. Live Gemini English generation and Hindi-to-Tamil translation passed smoke tests. |
 | Speech | Microphone consent, RMS silence detection, editable browser transcripts, batch uploads via FFmpeg, device speech playback | Permission denial tested. Device voices and actual speech accuracy need testing. |
 | Translation | Alternating speakers, language swap, export, spoken playback and editing | Turn-based. Compatible browsers can use their built-in Translator when hosted AI is off. |
-| Documents | UTF-8 text, Markdown, CSV, DOCX, PDF, images, Tesseract OCR, BM25, optional E5 embeddings with reciprocal rank fusion | TXT upload and retrieval tested in Chromium. Source checks validate IDs, not factual support. |
+| Documents | UTF-8 text, Markdown, CSV, DOCX, PDF, images, Tesseract OCR, BM25, optional E5 embeddings with reciprocal rank fusion | TXT upload and retrieval tested in Chromium. Grounded answers are held for citation ID and link checks, with at most one retry. Verify factual support manually. |
 | Study and meetings | Transcript to revision notes, flashcards or action items | Needs a model. No diarization. |
 | Research | Tavily, restricted government-domain mode and dated references | Requires a server key and generator. |
-| Data | Guest isolation, optional Supabase Auth, history, deletion, JSON export, local tasks and settings | Guest isolation tested locally. Email and Google require provider configuration. Due dates have no background delivery. |
+| Data | Guest isolation, optional Supabase Auth, history, deletion, JSON export, local tasks and settings | Guest isolation tested locally. Email and Google require provider configuration. Supabase schedules the reminder inbox. External notifications are not enabled. |
 
 Device assistant replies use the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) where available. Device translation uses the [Translator API](https://developer.chrome.com/docs/ai/translator-api). Both check availability and can require a model download. These replies stay in the current view. Server-based AI needs a network connection. The PWA caches the shell and static assets. It does not cache private API responses.
+
+## Using the new controls
+
+* **Translate** includes a four-language travel phrasebook. Exact translations can be reused for one hour within an owner, source language, target language and style. Other prompts bypass this cache.
+* **Documents** can opt into [Gemini Embedding 2](https://ai.google.dev/gemini-api/docs/embeddings) for up to 12 extracted passages. This sends the complete text to Google. Searching such an index sends the query for vectorization. A failed query embedding falls back to keyword matching. The concept explorer connects terms that share passages. Edges are associations, not established facts.
+* **Tasks** has device notes, calendar file export and a separate server reminder inbox. Apply [migration 003](database/003.sql) after 001 and 002 on Supabase. The minute job marks pending reminders even while the API sleeps. Browser clients poll while the inbox is open.
+* **Settings** has opt-in [Qwen 0.5B](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) and [Whisper Tiny](https://huggingface.co/Xenova/whisper-tiny) workers. Weights are downloaded on first use. Browser storage, memory and network access determine availability. Worker initialization was tested separately from inference. Disable these switches to use the hosted providers. Microphone recognition, file processing and chat are separate settings.
+* **Save offline** writes the chosen question and reply as plain text on this browser. **History** exposes these copies across sign-outs. Remove copies separately or erase application data. Do not enable on shared devices.
+* **Analytics** displays the latest request timings, traces and exact translation cache hits. **Run speech test** sends one synthetic phrase through WAV synthesis and the configured recognizer. It uses provider quota. WER uses whitespace-delimited words and CER uses normalized Unicode code points. Each test is a smoke test, not a general accuracy estimate.
+* **Download WAV** and the server voice option use [eSpeak NG](https://github.com/espeak-ng/espeak-ng) for up to 1,500 characters. Audio is generated on demand. Playback prefers a matching device voice. Server synthesis transmits the reply text to the API.
 
 ## Start locally
 
@@ -105,6 +115,8 @@ Deploy apps/web as Next.js on Vercel and the root Dockerfile on Render. Set NEXT
 | Bengali | Cross-script lexical query missed | Unverified | Unverified | Unverified | Unverified |
 | Marathi, Gujarati, Kannada, Malayalam, Punjabi, Urdu, Odia, Assamese, Sanskrit, Nepali, Konkani, Maithili, Sindhi, Kashmiri, Dogri, Bodo, Manipuri, Santali | Selectable targets only | Unverified | Unverified | Unverified | Unverified |
 
+The table records the original routing and lexical baseline. Subsequent live tests returned an English answer about FIFO and translated a Hindi travel question into Tamil. The local API suite verified a non-silent WAV for each of English, Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Urdu, Odia, Assamese, Nepali, Konkani and Sindhi. This does not establish pronunciation quality.
+
 Browser recognition defaults to en-IN for automatic input. Choose an explicit spoken language when possible. Voice availability depends on the device.
 
 ## Reproduce the checks
@@ -122,13 +134,17 @@ npm start
 
 Run the load script with the API running. In another terminal run `npm --prefix apps/web test` with both services up. Run `python scripts/check.py` from the repository root to check Git history and built JavaScript for common secret patterns.
 
-* 23 API and unit tests passed locally. Production build and TypeScript checks passed. Chromium at 1440×960 and 390×844 passed the task, upload, search and denial flows. Axe reported zero WCAG A/AA violations on the two landing-page scans.
+* 32 API and unit tests passed locally. Production build and TypeScript checks passed. Chromium at 1440×960 and 390×844 passed the task, upload, search and denial flows. Axe reported zero WCAG A/AA violations on the two landing-page scans.
 * [Local health test](docs/load.json) with four concurrent clients, 100 requests, zero errors. P50 7.44 ms, P95 17.75 ms, P99 59.81 ms. These measure local health checks only.
 * [Lexical baseline](docs/retrieval.json) over five passages and six original queries had Recall@1 and Recall@3 of 0.333, MRR 0.333. Hybrid metrics require embeddings. The fixture is too small to establish general quality.
 * With a configured model, run `python -m ai.evaluate language` for BLEU and chrF. Run `python -m ai.fixtures /tmp/vaani-audio` then `python -m ai.evaluate voice /tmp/vaani-audio` for synthetic WER, CER and real-time factor. Validate separately on consented human recordings.
 
+## Release scope
+
+This is a working demonstration. Remaining engineering work includes Google OAuth provider setup, account-identity deletion, offline change synchronization, speaker diarization, neural speech streaming, semantic answer caching, normalized pgvector storage, cross-encoder reranking, graph-assisted reasoning, distributed job queues, full token/cost telemetry, larger speech benchmarks and production load testing. Do not treat the 23 language options as verified parity.
+
 ## Next steps
 
-Validate sign-in, spoken conversations and provider costs on the deployed origin. Move large document operations to workers, normalize chunks for pgvector, add distributed quotas and run evaluations on real regional speech. Separate inference workers before scaling the API. Use persistent scheduled jobs for reminders. Keep private answers out of shared caches.
+Validate sign-in, spoken conversations and provider costs on the deployed origin. Move large document operations to workers, normalize chunks for pgvector, add distributed quotas and run evaluations on real regional speech. Separate inference workers before scaling the API. Add optional push reminders with consent. Keep private answers out of shared caches.
 
 [Contributing](CONTRIBUTING.md)
