@@ -78,7 +78,10 @@ async function session() {
   if (s?.data.session) return s.data.session.access_token;
   let key = localStorage.getItem("guest");
   if (!key) {
-    const r = await fetch(api + "/auth/guest", { method: "POST" });
+    const r = await fetch(api + "/auth/guest", {
+      method: "POST",
+      signal: AbortSignal.timeout(90000),
+    });
     if (!r.ok) throw Error("Guest access unavailable");
     key = (await r.json()).token as string;
     localStorage.setItem("guest", key);
@@ -96,7 +99,9 @@ export async function call(
   }));
   const form = body instanceof FormData;
   const r = await fetch(api + path, {
-    signal,
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(180000)])
+      : AbortSignal.timeout(120000),
     method: method || (body ? "POST" : "GET"),
     headers: {
       Authorization: "Bearer " + token,
@@ -107,7 +112,15 @@ export async function call(
   if (!r.ok) {
     let d = (await r.json().catch(() => ({}))).detail;
     throw Error(
-      typeof d === "string" ? d : "Request failed (" + r.status + ")",
+      typeof d === "string"
+        ? d
+        : Array.isArray(d) && d[0]?.msg
+          ? d[0].msg
+          : r.status === 429
+            ? "Too many requests. Wait before retrying."
+            : r.status >= 500
+              ? "The server is temporarily unavailable. Retry in a moment."
+              : "Request failed (" + r.status + ")",
     );
   }
   if (path === "/voice/synthesize") return r.blob();

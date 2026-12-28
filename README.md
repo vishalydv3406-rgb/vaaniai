@@ -14,13 +14,21 @@
 | Speech | Microphone consent, RMS silence detection, editable browser transcripts, batch uploads via FFmpeg, device speech playback | Permission denial tested. Device voices and actual speech accuracy need testing. |
 | Translation | Alternating speakers, language swap, export, spoken playback and editing | Turn-based. Compatible browsers can use their built-in Translator when hosted AI is off. |
 | Documents | UTF-8 text, Markdown, CSV, DOCX, PDF, images, Tesseract OCR, BM25, optional E5 embeddings with reciprocal rank fusion | TXT upload and retrieval tested in Chromium. Grounded answers are held for citation ID and link checks, with at most one retry. Verify factual support manually. |
-| Study and meetings | Transcript to revision notes, flashcards or action items | Needs a model. No diarization. |
+| Study and meetings | Offline keyword extraction, revision cards and task capture, plus model-based summaries | No diarization. Model-based summaries require an available model. |
 | Research | Tavily, restricted government-domain mode and dated references | Requires a server key and generator. |
 | Data | Guest isolation, optional Supabase Auth, history, deletion, JSON export, local tasks and settings | Guest isolation tested locally. Email and Google require provider configuration. Supabase schedules the reminder inbox. External notifications are not enabled. |
 
 Device assistant replies use the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) where available. Device translation uses the [Translator API](https://developer.chrome.com/docs/ai/translator-api). Both check availability and can require a model download. These replies stay in the current view. Server-based AI needs a network connection. The PWA caches the shell and static assets. It does not cache private API responses.
 
 ## Using the new controls
+
+* **Study and Lecture** build extractive notes and fill-in-the-blank cards locally. Paste notes into Message, then select **Create revision notes offline**. These tools use term frequency and original sentences. Send uses the selected model separately.
+* **Meeting** can flag action and decision keywords in a transcript offline. Review the suggestions and use **Add to tasks** to keep selected items on this device. Keywords are incomplete and may miss a commitment or flag a negation.
+* **Translate** matches ten fixed phrases in English, Hindi, Tamil and Telugu before invoking a model. Compatible browsers can select browser-only translation. **Correct translation** changes replay and future exports in the current view only. Playback depends on available voices. Existing server messages remain unchanged.
+* **Documents** accepts multiple files. Select one file or all files, then enter a query. **Concept links** finds shortest paths over the 20 strongest co-occurrence links. **Use path in search** fills the search box with path terms for review. The links cover the workspace, while search respects the selected file.
+* **History** filters cloud and saved replies by output language and text. Export includes both sets of matches. **Analytics** checks the API, provider configuration, device voice count and microphone API availability.
+* [Website checks and limitations](docs/website-checks.md)
+
 
 * **Translate** includes a four-language travel phrasebook. Exact translations can be reused for one hour within an owner, source language, target language and style. Other prompts bypass this cache.
 * **Documents** can opt into [Gemini Embedding 2](https://ai.google.dev/gemini-api/docs/embeddings) for up to 12 extracted passages. This sends the complete text to Google. Searching such an index sends the query for vectorization. A failed query embedding falls back to keyword matching. The concept explorer connects terms that share passages. Edges are associations, not established facts.

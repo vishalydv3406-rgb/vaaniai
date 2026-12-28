@@ -1,3 +1,4 @@
+import { shortestPath } from "./insights";
 import { useState } from "react";
 import { call, download } from "./client";
 type Row = Record<string, any>;
@@ -99,7 +100,35 @@ export function CloudTasks({
   );
 }
 
+const codes = ["en", "hi", "ta", "te"];
+export function travelMatch(q: string, source: string, target: string) {
+  const normalize = (v: string) =>
+    v
+      .trim()
+      .toLowerCase()
+      .replace(/[?.!।]+$/u, "");
+  const a = codes.indexOf(source),
+    b = codes.indexOf(target);
+  if (a < 0 || b < 0 || a === b) return;
+  return travel.find((row) => normalize(row[a]) === normalize(q))?.[b];
+}
 const travel = [
+  [
+    "Where is the nearest train station?",
+    "सबसे नज़दीकी रेलवे स्टेशन कहाँ है?",
+    "அருகிலுள்ள ரயில் நிலையம் எங்கே?",
+    "దగ్గరలోని రైల్వే స్టేషన్ ఎక్కడ ఉంది?",
+  ],
+  ["Turn left.", "बाएँ मुड़िए।", "இடப்பக்கம் திரும்புங்கள்.", "ఎడమవైపు తిరగండి."],
+  ["Turn right.", "दाएँ मुड़िए।", "வலப்பக்கம் திரும்புங்கள்.", "కుడివైపు తిరగండి."],
+  ["Go straight.", "सीधे जाइए।", "நேராகச் செல்லுங்கள்.", "నేరుగా వెళ్ళండి."],
+  [
+    "Where is the bus stop?",
+    "बस स्टॉप कहाँ है?",
+    "பேருந்து நிறுத்தம் எங்கே?",
+    "బస్ స్టాప్ ఎక్కడ ఉంది?",
+  ],
+
   [
     "Where is the station?",
     "स्टेशन कहाँ है?",
@@ -128,7 +157,7 @@ const travel = [
 ];
 export function Phrases({ play }: { play: (s: string, l: string) => void }) {
   const [code, set] = useState("hi");
-  const codes = ["en", "hi", "ta", "te"];
+
   return (
     <details className="extras">
       <summary>Offline travel phrasebook</summary>
@@ -168,7 +197,15 @@ export function Graph({
   write: (s: string) => void;
 }) {
   const [focus, choose] = useState("");
-  const key = focus || edges[0]?.a;
+  const [target, destination] = useState("");
+  const nodes = [...new Set<string>(edges.flatMap((e) => [e.a, e.b]))].sort();
+  const key = nodes.includes(focus) ? focus : edges[0]?.a;
+  const path = shortestPath(
+    edges.map(({ a, b }) => ({ a, b })),
+    key,
+    target,
+  );
+
   const links = edges
     .filter((x) => x.a === key || x.b === key)
     .slice(0, 8)
@@ -178,6 +215,37 @@ export function Graph({
       <p>
         Explore terms that share passages. Select a term to see its neighbours.
       </p>
+      <div className="row wrap">
+        <select
+          aria-label="Start concept"
+          value={key}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {nodes.map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+        <select
+          aria-label="End concept"
+          value={target}
+          onChange={(e) => destination(e.target.value)}
+        >
+          <option value="">Find a connection</option>
+          {nodes.map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </div>
+      {target && (
+        <p role="status">
+          {path.length ? path.join(" → ") : "No connection in these links."}
+        </p>
+      )}
+      {path.length > 1 && (
+        <button onClick={() => write(path.join(" "))}>
+          Use path in search
+        </button>
+      )}
       <svg
         viewBox="0 0 560 320"
         role="img"

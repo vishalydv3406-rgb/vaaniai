@@ -179,6 +179,7 @@ const routes = [
   ["Plan a meeting", "Meeting", "Decisions and tasks"],
 ];
 type Props = {
+  ready: boolean;
   go: (page: string, prompt?: string) => void;
   listen: () => void;
   stop: () => void;
@@ -195,6 +196,7 @@ type Props = {
   progress: string;
 };
 export default function Landing({
+  ready,
   go,
   listen,
   play,
@@ -257,7 +259,11 @@ export default function Landing({
   }
   function start() {
     return (
-      <button className="push dark" onClick={() => go("Assistant")}>
+      <button
+        disabled={!ready}
+        className="push dark"
+        onClick={() => go("Assistant")}
+      >
         Start Free Trial <ArrowUpRight size={21} />
       </button>
     );
@@ -336,7 +342,11 @@ export default function Landing({
                 conversations and explore documents in your own words.
               </p>
               <div className="line buttons">
-                <button className="push dark" onClick={working ? stop : listen}>
+                <button
+                  disabled={!ready}
+                  className="push dark"
+                  onClick={working ? stop : listen}
+                >
                   {active || working ? <Square size={19} /> : <Mic size={21} />}
                   {active
                     ? "Stop Recording"
@@ -386,6 +396,7 @@ export default function Landing({
                 </div>
                 <button
                   className="artwork"
+                  disabled={!ready}
                   aria-label={
                     active ? "Finish recording" : "Activate microphone"
                   }
@@ -406,7 +417,7 @@ export default function Landing({
                   </span>
                   <button
                     className="preview"
-                    disabled={!sample || active || working}
+                    disabled={!ready || !sample || active || working}
                     onClick={() => (speaking ? stop() : play(sample, selected))}
                     title={
                       sample
@@ -652,7 +663,11 @@ export default function Landing({
               ))}
             </div>
             <div className="line buttons">
-              <button className="push dark" onClick={() => go("Assistant")}>
+              <button
+                disabled={!ready}
+                className="push dark"
+                onClick={() => go("Assistant")}
+              >
                 {input === "auto" ? "Open assistant" : "Try " + langs[input]}
                 <ArrowRight size={19} />
               </button>

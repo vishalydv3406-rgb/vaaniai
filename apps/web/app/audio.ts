@@ -132,7 +132,23 @@ export function useVoice(
       voices.find((v) => v.name === voice && v.lang.split("-")[0] === code) ||
       voices.find((v) => v.lang.split("-")[0] === code);
     if ((!v || voice === "server") && available.includes(code)) {
-      void render(text, code, rate, pitch, false, after);
+      const parts: string[] = [];
+      let remaining = text.trim();
+      while (remaining.length > 1450) {
+        const boundary = remaining
+          .slice(0, 1450)
+          .search(/[.!?।\s][^.!?।\s]*$/u);
+        const size = boundary > 500 ? boundary + 1 : 1450;
+        parts.push(remaining.slice(0, size));
+        remaining = remaining.slice(size).trimStart();
+      }
+      if (remaining) parts.push(remaining);
+      const next = () => {
+        const part = parts.shift();
+        if (part) void render(part, code, rate, pitch, false, next);
+        else after?.();
+      };
+      next();
       return;
     }
     if (!v)
@@ -170,6 +186,11 @@ export function useVoice(
     name = "voice.webm",
     id = generation.current,
   ) {
+    if (file.size > 12000000) {
+      error("Choose an audio file under 12 MB.");
+      set("Idle");
+      return;
+    }
     set("Transcribing");
     const f = new FormData();
     f.append("file", file, name);
@@ -221,6 +242,10 @@ export function useVoice(
       end.current = null;
     }
     try {
+      if (!navigator.mediaDevices?.getUserMedia)
+        throw Error(
+          "Microphone access requires HTTPS and a supported browser. You can still type.",
+        );
       media = await navigator.mediaDevices.getUserMedia({
         audio: {
           noiseSuppression: true,

@@ -559,3 +559,51 @@
 .app :is(.primary, .mic, .send, article) {
   box-shadow: 4px 4px 0 #000;
 }
+.app .lab {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  text-align: start;
+}
+.app .lab article {
+  display: grid;
+  gap: 12px;
+}
+.app .lab h3 {
+  font-size: 1.25em;
+}
+.app .lab textarea {
+  width: 100%;
+  min-height: 110px;
+}
+.app .lab button {
+  justify-self: start;
+}
+.app .lab .item {
+  align-items: start;
+}
+.app .lab .item span {
+  flex: 1 1 220px;
+}
+.app .panel :is(input, textarea, select, button) {
+  max-width: 100%;
+}
+.app .item {
+  flex-wrap: wrap;
+}
+.app .panel .row > input {
+  min-width: 0;
+}
+.app .message {
+  overflow-wrap: anywhere;
+}
+.app .panel .row > button {
+  overflow-wrap: anywhere;
+}
+.app .panel .row > button[aria-pressed="true"] {
+  border-color: var(--cyan);
+}
+.app .panel .row > button[aria-label="Delete file"] {
+  flex-shrink: 0;
+}

@@ -5,6 +5,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
+import { Correction, Workbench } from "./workbench";
 import Landing from "./landing";
 import {
   Mic,
@@ -59,6 +60,7 @@ import {
   Evaluation,
   calendar,
   Phrases,
+  travelMatch,
   Graph,
   CloudTasks,
   Trace,
@@ -165,10 +167,20 @@ function Workspace() {
     file = useRef<HTMLInputElement>(null),
     field = useRef<HTMLTextAreaElement>(null),
     bottom = useRef<HTMLDivElement>(null);
-  const { data: h, isError } = useQuery({
+  const [preferBrowser, prefer] = useState(false);
+  const [uploadStatus, uploadNote] = useState("");
+  const [languageFilter, filterByLanguage] = useState("");
+  const {
+    data: h,
+    isError,
+    isPending,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["health"],
     queryFn: health,
     retry: 1,
+    networkMode: "always",
     refetchInterval: 60000,
   });
   const home = page === "Home",
@@ -277,10 +289,29 @@ function Workspace() {
         );
         if (active) read(r);
       }
-      if (talk && !busy && !messages.some((m) => m.agent === "On device")) {
+      if (
+        talk &&
+        !busy &&
+        !messages.some(
+          (m) =>
+            m.corrected ||
+            m.agent === "On device" ||
+            m.agent === "Offline phrasebook",
+        )
+      ) {
         const r = await call("/items/message");
         if (active && !abort.current)
-          show(r.filter((x: Row) => x.room === room).reverse());
+          show((current) =>
+            current.some(
+              (m) =>
+                m.corrected ||
+                m.agent === "On device" ||
+                m.agent === "Offline phrasebook" ||
+                (m.sources && !m.id),
+            )
+              ? current
+              : r.filter((x: Row) => x.room === room).reverse(),
+          );
       }
     }
     load().catch((e) => active && fail(e));
@@ -305,6 +336,8 @@ function Workspace() {
     toggle(false);
     zoom(false);
     go(p);
+    uploadNote("");
+    filterByLanguage("");
     find("");
     read([]);
     show([]);
@@ -315,17 +348,51 @@ function Workspace() {
     pick("");
   }
   function swap() {
+    voice.stop();
     flip(!turn);
-    write("");
     warn("");
   }
   function play(s: string, code = output) {
     warn("");
     voice.speak(s, code, prefs.rate, prefs.pitch, prefs.voice);
   }
+  const languageCode = (name: string) =>
+    Object.keys(langs).find((k) => langs[k] === name);
+  const filtered = (x: Row) =>
+    (!languageFilter || x.language === languageFilter) &&
+    [x.question, x.answer, x.language]
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.toLowerCase());
+  function replay() {
+    const queue = messages
+      .flatMap((x) => [
+        [x.question, languageCode(x.source)],
+        [x.answer, languageCode(x.language)],
+      ])
+      .filter(([s, c]) => s && c && c !== "auto");
+    function next() {
+      const item = queue.shift();
+      if (item)
+        voice.speak(
+          item[0],
+          item[1],
+          prefs.rate,
+          prefs.pitch,
+          prefs.voice,
+          next,
+        );
+    }
+    warn("");
+    next();
+  }
   async function send(q = draft, custom?: string) {
     if (!q.trim() || busy || voice.state === "Listening") return;
     voice.stop();
+    if (translate && mode === "Translate" && input === output) {
+      warn("Select different languages for the two speakers.");
+      return;
+    }
     const dest = home ? crypto.randomUUID() : room;
     if (home) {
       go("Assistant");
@@ -336,14 +403,41 @@ function Workspace() {
     working(true);
     warn("");
     write("");
-    let msg: Row = { question: q, answer: "", language: langs[output] },
+    let msg: Row = {
+        question: q,
+        answer: "",
+        source: langs[input],
+        language: langs[output],
+      },
       prior = home ? [] : messages;
     show([...prior, msg]);
     try {
       const action =
         custom ||
         (translate ? mode : home || page === "Assistant" ? "Auto" : page);
-      if (
+      const phrase =
+        action === "Translate" ? travelMatch(q, input, output) : undefined;
+      if (phrase) {
+        msg = {
+          ...msg,
+          answer: phrase,
+          agent: "Offline phrasebook",
+          done: true,
+        };
+        show([...prior, msg]);
+      } else if (action === "Translate" && preferBrowser) {
+        const answer = await deviceAnswer(
+          action,
+          input,
+          output,
+          q,
+          prefs.style,
+          prior,
+          a.signal,
+        );
+        msg = { ...msg, answer, done: true, agent: "On device" };
+        show([...prior, msg]);
+      } else if (
         prefs.local &&
         [
           "Auto",
@@ -462,7 +556,7 @@ function Workspace() {
         }
       }
       if (!msg.done) throw Error("Response interrupted");
-      if (translate) flip(!turn);
+      if (translate && action === "Translate") flip(!turn);
       if (prefs.auto || prefs.hands)
         voice.speak(
           msg.answer,
@@ -501,31 +595,94 @@ function Workspace() {
       else if (prefs.hands && draft && talk && !error) send();
     }
   }, [voice.state, draft]);
-  async function attach(f: File) {
-    try {
-      warn("");
-      if (
-        !confirm(
-          semantic
-            ? "Send all extracted text to Gemini for semantic indexing and store the vectors on the server?"
-            : "Index text on the server? Relevant passages may be sent to the configured model.",
-        )
+  async function attach(batch: File[]) {
+    if (!batch.length || busy) return;
+    warn("");
+    uploadNote("");
+    const invalid = batch.find(
+      (f) =>
+        !f.size ||
+        f.size > 6000000 ||
+        !/[.](txt|md|pdf|docx|csv|png|jpe?g)$/i.test(f.name),
+    );
+    if (invalid) {
+      warn(invalid.name + " must be a supported, non-empty file up to 6 MB.");
+      return;
+    }
+    if (batch.length > 20) {
+      warn("Choose up to 20 files.");
+      return;
+    }
+    if (
+      !confirm(
+        semantic
+          ? "Send all extracted text to Gemini for semantic indexing and store the vectors on the server?"
+          : "Index these files on the server? Relevant passages may be sent to the configured model when asking questions.",
       )
-        return;
-      const form = new FormData();
-      form.append("file", f);
-      working(true);
-      const r = await call(
-        "/documents/upload" + (semantic ? "?semantic=true" : ""),
-        form,
-      );
+    )
+      return;
+    if (!docs) {
       nav("Documents");
-      pick(r.id);
-      store(await call("/documents"));
-      graph(await call("/graph"));
+      write(draft);
+    }
+    const controller = new AbortController();
+    abort.current = controller;
+    working(true);
+    const ids: string[] = [],
+      failures: string[] = [];
+    try {
+      for (const f of batch) {
+        uploadNote(
+          "Indexing " +
+            (ids.length + failures.length + 1) +
+            " of " +
+            batch.length +
+            " · " +
+            f.name,
+        );
+        const form = new FormData();
+        form.append("file", f);
+        try {
+          const r = await call(
+            "/documents/upload" + (semantic ? "?semantic=true" : ""),
+            form,
+            controller.signal,
+          );
+          ids.push(r.id);
+        } catch (e) {
+          if (controller.signal.aborted) throw e;
+          failures.push(
+            f.name +
+              " — " +
+              ((e as Error).message === "Already indexed"
+                ? "Already indexed. Select the existing file below."
+                : (e as Error).message),
+          );
+        }
+      }
+      uploadNote(
+        ids.length
+          ? "Indexed " +
+              ids.length +
+              " file" +
+              (ids.length === 1 ? "" : "s") +
+              ". Enter a question or search for a phrase."
+          : "",
+      );
+      if (failures.length) warn(failures.join(" · "));
+      const list = await call("/documents", undefined, controller.signal);
+      if (controller.signal.aborted) return;
+      store(list);
+      pick(ids.length === 1 ? ids[0] : "");
+      graph(await call("/graph", undefined, controller.signal));
     } catch (e) {
-      fail(e);
+      if (!controller.signal.aborted) fail(e);
+      else if (abort.current === controller)
+        uploadNote(
+          "Upload stopped. Refresh Documents to check files already received.",
+        );
     } finally {
+      if (abort.current === controller) abort.current = null;
       working(false);
     }
   }
@@ -564,7 +721,11 @@ function Workspace() {
         label="Input language"
         auto={!translate}
         value={input}
-        onChange={(v) => set(turn && translate ? { output: v } : { input: v })}
+        onChange={(v) =>
+          translate && v === output
+            ? swap()
+            : set(turn && translate ? { output: v } : { input: v })
+        }
       />
       {translate ? (
         <button aria-label="Swap speakers" onClick={swap}>
@@ -576,7 +737,11 @@ function Workspace() {
       <Lang
         label="Output language"
         value={output}
-        onChange={(v) => set(turn && translate ? { input: v } : { output: v })}
+        onChange={(v) =>
+          translate && v === input
+            ? swap()
+            : set(turn && translate ? { input: v } : { output: v })
+        }
       />
     </div>
   );
@@ -630,6 +795,7 @@ function Workspace() {
         />
         <button
           aria-label="Attach document"
+          disabled={busy}
           onClick={() => file.current?.click()}
         >
           <Paperclip size={19} />
@@ -658,6 +824,9 @@ function Workspace() {
           <Volume2 size={16} />
           Read aloud {prefs.auto ? "on" : "off"}
         </button>
+        {voice.state === "Preparing speech" && (
+          <button onClick={voice.stop}>Stop playback</button>
+        )}
         {voice.state === "Speaking" && (
           <>
             <button aria-label="Pause" onClick={voice.pause}>
@@ -677,6 +846,7 @@ function Workspace() {
   if (home)
     return (
       <Landing
+        ready={ready}
         go={(p, q) => {
           nav(p);
           if (q) write(q);
@@ -701,7 +871,10 @@ function Workspace() {
         play={play}
         error={error}
         dismiss={() => warn("")}
-        progress={progress}
+        progress={
+          progress ||
+          (status === "Idle" && isFetching && !h ? "Connecting…" : "")
+        }
       />
     );
   const metrics = reading.map((x) => x.ms).sort((a, b) => a - b);
@@ -718,10 +891,10 @@ function Workspace() {
         hidden
         type="file"
         ref={file}
+        multiple
         accept=".txt,.md,.pdf,.docx,.csv,.png,.jpg,.jpeg"
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) attach(f);
+          void attach(Array.from(e.target.files || []));
           e.target.value = "";
         }}
       />
@@ -807,6 +980,22 @@ function Workspace() {
         {error && (
           <div role="alert">
             {error}
+            {error === "Invalid session" && !signed && (
+              <button
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Replace this invalid guest session? You will lose access to the old guest history in this browser.",
+                    )
+                  ) {
+                    localStorage.removeItem("guest");
+                    location.reload();
+                  }
+                }}
+              >
+                Start new guest session
+              </button>
+            )}
             <button aria-label="Dismiss" onClick={() => warn("")}>
               <X />
             </button>
@@ -838,6 +1027,9 @@ function Workspace() {
                   <button
                     aria-label="New conversation"
                     onClick={() => {
+                      abort.current?.abort();
+                      abort.current = null;
+                      voice.stop();
                       show([]);
                       change(crypto.randomUUID());
                       write("");
@@ -852,16 +1044,47 @@ function Workspace() {
                 </>
               )}
             </div>
-            {isError && (
-              <p>
-                API offline. Device tasks and saved phrases remain available.
-              </p>
+            {(isPending || isError) && (
+              <div className="row wrap" role="status">
+                <p>
+                  {isFetching
+                    ? "Starting the server. Local tools are ready while you wait."
+                    : "Server unavailable. Local notes, practice cards, phrasebook and tasks still work."}
+                </p>
+                {!isFetching && (
+                  <button onClick={() => refetch()}>Retry connection</button>
+                )}
+              </div>
             )}
             {talk && (
               <>
                 {translate && (
                   <>
                     <Phrases play={play} />
+                    {mode === "Translate" && (
+                      <>
+                        <small>
+                          Ten travel phrases work without a model in English,
+                          Hindi, Telugu and Tamil. Other translations use{" "}
+                          {preferBrowser
+                            ? "your browser"
+                            : prefs.local
+                              ? "the local model"
+                              : "the configured assistant"}
+                          . Speakers alternate after each translation.
+                        </small>
+                        {"Translator" in window && (
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={preferBrowser}
+                              onChange={(e) => prefer(e.target.checked)}
+                            />{" "}
+                            Use browser translation only for this session
+                          </label>
+                        )}
+                      </>
+                    )}
                     <div className="split">
                       {[source, prefs.output].map((l, i) => (
                         <article
@@ -873,9 +1096,11 @@ function Workspace() {
                           </strong>
                           <p dir="auto">
                             {messages.length
-                              ? +turn === i
+                              ? messages.at(-1)?.language === langs[l]
                                 ? messages.at(-1)?.answer
-                                : messages.at(-1)?.question
+                                : messages.at(-1)?.source === langs[l]
+                                  ? messages.at(-1)?.question
+                                  : "Waiting for a turn"
                               : +turn === i
                                 ? "Your turn"
                                 : "Waiting for a turn"}
@@ -893,12 +1118,31 @@ function Workspace() {
                           <option key={x}>{x}</option>
                         ))}
                       </select>
-                      <button onClick={() => download(messages)}>
+                      <button
+                        disabled={!messages.length || busy}
+                        onClick={replay}
+                      >
+                        Replay conversation
+                      </button>
+                      <button
+                        disabled={!messages.length}
+                        onClick={() => download(messages)}
+                      >
                         Export turns
                       </button>
                       <button
+                        disabled={!["en", "hi", "ta", "te"].includes(input)}
                         onClick={() =>
-                          write("Where is the nearest train station?")
+                          write(
+                            (
+                              {
+                                hi: "सबसे नज़दीकी रेलवे स्टेशन कहाँ है?",
+                                ta: "அருகிலுள்ள ரயில் நிலையம் எங்கே?",
+                                te: "దగ్గరలోని రైల్వే స్టేషన్ ఎక్కడ ఉంది?",
+                                en: "Where is the nearest train station?",
+                              } as Record<string, string>
+                            )[input] || "",
+                          )
                         }
                       >
                         Station directions
@@ -910,6 +1154,7 @@ function Workspace() {
                   <>
                     <button
                       className="outline"
+                      disabled={busy}
                       onClick={() => file.current?.click()}
                     >
                       <Plus />
@@ -921,13 +1166,25 @@ function Workspace() {
                         ? "Hybrid search available"
                         : "Keyword search"}
                     </p>
+                    <p role="status">{uploadStatus}</p>
+                    {!!files.length && (
+                      <button
+                        aria-pressed={!doc}
+                        className={!doc ? "chosen" : ""}
+                        onClick={() => pick("")}
+                      >
+                        Search all documents ({files.length})
+                      </button>
+                    )}
                     {files.map((x) => (
                       <div className="row" key={x.id}>
                         <button
+                          aria-pressed={doc === x.id}
                           className={doc === x.id ? "chosen" : ""}
                           onClick={() => pick(doc === x.id ? "" : x.id)}
                         >
-                          {x.name} · {x.count} passages{" "}
+                          {x.name} · {x.count}{" "}
+                          {x.count === 1 ? "passage" : "passages"}{" "}
                           {x.dense ? "· Indexed vectors" : ""}
                         </button>
                         <button
@@ -975,6 +1232,8 @@ function Workspace() {
                             show([
                               {
                                 question: draft,
+                                agent: "Passage search",
+                                language: langs[output],
                                 answer: r.length
                                   ? "Matching passages"
                                   : "No matches",
@@ -989,6 +1248,20 @@ function Workspace() {
                       Search passages without AI
                     </button>
                   </>
+                )}
+                {["Lecture", "Meeting", "Study"].includes(page) && (
+                  <Workbench
+                    key={page + room}
+                    text={draft}
+                    meeting={page === "Meeting"}
+                    existing={todo.map((x) => x.text)}
+                    add={(text) =>
+                      tasks((old) => [
+                        ...old,
+                        { text, id: crypto.randomUUID(), due: "" },
+                      ])
+                    }
+                  />
                 )}
                 {["Lecture", "Meeting"].includes(page) && (
                   <p>
@@ -1007,36 +1280,39 @@ function Workspace() {
                       : "Web search requires a server-side Tavily key."}
                   </p>
                 )}
-                {!messages.length && !translate && !docs && (
-                  <div className="empty">
-                    <Orb state={status} level={voice.level} />
-                    <h2>
-                      {status === "Idle"
-                        ? "What’s on your mind?"
-                        : status + "…"}
-                    </h2>
-                    <div className="row wrap">
-                      {[
-                        "Explain dynamic programming",
-                        "Kal mera interview hai, help me prepare.",
-                        "Quiz me on databases",
-                      ].map((q) => (
-                        <button
-                          key={q}
-                          className="outline"
-                          onClick={() => {
-                            write(q);
-                            field.current?.focus();
-                          }}
-                        >
-                          {q}
-                        </button>
-                      ))}
+                {!messages.length &&
+                  !translate &&
+                  !docs &&
+                  !["Lecture", "Meeting"].includes(page) && (
+                    <div className="empty">
+                      <Orb state={status} level={voice.level} />
+                      <h2>
+                        {status === "Idle"
+                          ? "What’s on your mind?"
+                          : status + "…"}
+                      </h2>
+                      <div className="row wrap">
+                        {[
+                          "Explain dynamic programming",
+                          "Kal mera interview hai, help me prepare.",
+                          "Quiz me on databases",
+                        ].map((q) => (
+                          <button
+                            key={q}
+                            className="outline"
+                            onClick={() => {
+                              write(q);
+                              field.current?.focus();
+                            }}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
                 {messages.map((x, i) => (
-                  <article className="message" key={i}>
+                  <article className="message" key={x.id || room + i}>
                     <div className="question" dir="auto">
                       {x.question}
                     </div>
@@ -1172,11 +1448,45 @@ function Workspace() {
                           Save offline
                         </button>
                       )}
-                      <button onClick={() => write(x.question)}>Edit</button>
-                      <button disabled={busy} onClick={() => send(x.question)}>
-                        <RotateCcw size={16} />
-                        Retry
+                      {translate && x.answer && !busy && (
+                        <Correction
+                          answer={x.answer}
+                          apply={(answer) => {
+                            voice.stop();
+                            show(
+                              messages.map((m, n) =>
+                                n === i ? { ...m, answer, corrected: true } : m,
+                              ),
+                            );
+                          }}
+                        />
+                      )}
+                      {x.corrected && <small>Corrected in this view</small>}
+                      <button
+                        onClick={() => {
+                          if (translate && x.source) {
+                            const from = languageCode(x.source),
+                              to = languageCode(x.language);
+                            if (from && to) {
+                              set({ input: from, output: to });
+                              flip(false);
+                            }
+                          }
+                          write(x.question);
+                          field.current?.focus();
+                        }}
+                      >
+                        Edit
                       </button>
+                      {!translate && (
+                        <button
+                          disabled={busy}
+                          onClick={() => send(x.question)}
+                        >
+                          <RotateCcw size={16} />
+                          Retry
+                        </button>
+                      )}
                     </div>
                   </article>
                 ))}
@@ -1279,6 +1589,7 @@ function Workspace() {
                 </p>
                 <div className="row">
                   <input
+                    style={{ minWidth: 0 }}
                     aria-label="Memory"
                     placeholder="I prefer C++ examples"
                     value={text}
@@ -1332,7 +1643,10 @@ function Workspace() {
             {page === "History" && saved.length > 0 && (
               <details className="extras">
                 <summary>Saved on this device · {saved.length}</summary>
-                {saved.map((x) => (
+                {saved.filter(filtered).length === 0 && (
+                  <p>No saved replies match these filters.</p>
+                )}
+                {saved.filter(filtered).map((x) => (
                   <article key={x.id} className="message">
                     <strong dir="auto">{x.question}</strong>
                     <p dir="auto">{x.answer}</p>
@@ -1357,51 +1671,61 @@ function Workspace() {
                     value={filter}
                     onChange={(e) => find(e.target.value)}
                   />
-                  <button onClick={() => download(reading)}>
-                    Export recent
+                  <select
+                    aria-label="History language"
+                    value={languageFilter}
+                    onChange={(e) => filterByLanguage(e.target.value)}
+                  >
+                    <option value="">All languages</option>
+                    {Object.values(langs)
+                      .slice(1)
+                      .map((l) => (
+                        <option key={l}>{l}</option>
+                      ))}
+                  </select>
+                  <button
+                    onClick={() =>
+                      download([...reading, ...saved].filter(filtered))
+                    }
+                  >
+                    Export filtered history
                   </button>
                 </div>
-                {reading
-                  .filter((x) =>
-                    (x.question + x.answer + x.language)
-                      .toLowerCase()
-                      .includes(filter.toLowerCase()),
-                  )
-                  .map((x) => (
-                    <article key={x.id}>
-                      <small>
-                        {x.agent} · {x.language} ·{" "}
-                        {new Date(x.created * 1000).toLocaleString()}
-                      </small>
-                      <h3>{x.question}</h3>
-                      <p>{x.answer}</p>
-                      <div className="row">
-                        <button
-                          onClick={() => {
-                            nav("Assistant");
-                            change(x.room);
-                          }}
-                        >
-                          Continue
-                        </button>
-                        <button
-                          onClick={() => {
-                            nav("Assistant");
-                            change(crypto.randomUUID());
-                            write(x.question);
-                          }}
-                        >
-                          Branch prompt
-                        </button>
-                        <button
-                          aria-label="Delete exchange"
-                          onClick={() => remove(x.id)}
-                        >
-                          <Trash2 />
-                        </button>
-                      </div>
-                    </article>
-                  ))}
+                {reading.filter(filtered).map((x) => (
+                  <article key={x.id}>
+                    <small>
+                      {x.agent} · {x.language} ·{" "}
+                      {new Date(x.created * 1000).toLocaleString()}
+                    </small>
+                    <h3 dir="auto">{x.question}</h3>
+                    <p dir="auto">{x.answer}</p>
+                    <div className="row">
+                      <button
+                        onClick={() => {
+                          nav("Assistant");
+                          change(x.room);
+                        }}
+                      >
+                        Continue
+                      </button>
+                      <button
+                        onClick={() => {
+                          nav("Assistant");
+                          change(crypto.randomUUID());
+                          write(x.question);
+                        }}
+                      >
+                        Branch prompt
+                      </button>
+                      <button
+                        aria-label="Delete exchange"
+                        onClick={() => remove(x.id)}
+                      >
+                        <Trash2 />
+                      </button>
+                    </div>
+                  </article>
+                ))}
               </>
             )}
             {page === "Analytics" && (
@@ -1425,6 +1749,33 @@ function Workspace() {
                   Generation {h?.generation ? "configured" : "unavailable"} ·
                   audio uploads {h?.speech ? "configured" : "unavailable"}
                 </p>
+                <section className="extras lab">
+                  <h3>Service status</h3>
+                  <p>
+                    API{" "}
+                    {h && !isError
+                      ? "connected"
+                      : isFetching
+                        ? "connecting"
+                        : "unavailable"}{" "}
+                    · Storage {h?.storage || "unknown"} · Web research{" "}
+                    {h?.research ? "configured" : "unavailable"}
+                  </p>
+                  <p>
+                    {h?.voices?.length || 0} server voices ·{" "}
+                    {voice.voices.length} device voices ·{" "}
+                    {typeof navigator.mediaDevices?.getUserMedia === "function"
+                      ? "Microphone API present"
+                      : "Microphone API unavailable"}
+                  </p>
+                  <small>
+                    Configuration checks do not test AI quotas or microphone
+                    permission.
+                  </small>
+                  <button disabled={isFetching} onClick={() => refetch()}>
+                    Check connection
+                  </button>
+                </section>
                 <button className="outline" onClick={() => download(reading)}>
                   Export timings
                 </button>
@@ -1540,9 +1891,10 @@ function Workspace() {
                 </section>
                 <h3>Language support</h3>
                 <p>
-                  Targets only. Device voice discovery does not verify
-                  pronunciation. Browser recognition defaults to English (India)
-                  for automatic input. Check the repository for measured
+                  One sample means a single synthetic transcription or live
+                  prompt, not general coverage. Device voice discovery does not
+                  verify pronunciation. Browser recognition defaults to English
+                  (India) for automatic input. Check the repository for measured
                   samples.
                 </p>
                 <table>
@@ -1561,9 +1913,19 @@ function Workspace() {
                       .map(([k, v]) => (
                         <tr key={k}>
                           <td>{v}</td>
-                          <td>Untested</td>
-                          <td>Untested</td>
-                          <td>Untested</td>
+                          <td>
+                            {["en", "hi", "ta", "te"].includes(k)
+                              ? "1 sample"
+                              : "Untested"}
+                          </td>
+                          <td>
+                            {k === "hi"
+                              ? "To Tamil"
+                              : k === "ta"
+                                ? "From Hindi"
+                                : "Untested"}
+                          </td>
+                          <td>{k === "en" ? "1 sample" : "Untested"}</td>
                           <td>
                             {voice.voices.some((x) =>
                               x.lang.startsWith(k + "-"),
@@ -1637,8 +1999,11 @@ function Workspace() {
                   )
                 ) : (
                   <p>
-                    Supabase sign-in is not configured. Guest access requires a
-                    connected API.
+                    {isPending
+                      ? "Connecting to sign-in…"
+                      : isError
+                        ? "Sign-in unavailable while the API is offline."
+                        : "Supabase sign-in is not configured."}
                   </p>
                 )}
               </>

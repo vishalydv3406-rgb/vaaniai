@@ -86,9 +86,47 @@ try {
     await button("Swap speakers").click();
     await p.getByText("Offline travel phrasebook").click();
     await p.getByLabel("Phrasebook language").selectOption("ta");
-    await p.getByText(/ரயில் நிலையம்/).waitFor();
+    await p
+      .getByText(/ரயில் நிலையம்/)
+      .first()
+      .waitFor();
+    const visit = async (name) => {
+      if (width === 390) await button("Menu").click();
+      await button(name).click();
+    };
+    const message = p.getByLabel("Message", { exact: true });
+    await button("Station directions").click();
+    await button("Send").click();
+    await p.getByText(/Offline phrasebook ·/).waitFor();
+    await button("Correct translation").click();
+    await p.getByLabel("Corrected translation").fill("रेलवे स्टेशन कहाँ है?");
+    await button("Apply correction").click();
+    await button("Swap speakers").click();
+    await p
+      .locator(".split article")
+      .filter({ hasText: "Hindi" })
+      .getByText("रेलवे स्टेशन कहाँ है?")
+      .waitFor();
+    assert(await button("Replay conversation").isEnabled());
+    await fits();
+    await visit("Lecture");
+    await message.fill(
+      "A queue follows first in first out order. A stack uses last in first out order.",
+    );
+    await button("Create revision notes offline").click();
+    await button("Reveal answer").click();
+    await button("Mark learned").click();
+    await button("Next card").click();
+    await p.getByText(/1 learned/).waitFor();
+    await fits();
+    await visit("Meeting");
+    await message.fill("We decided on Friday. Mira will send the slides.");
+    await button("Find actions offline").click();
+    await button("Add to tasks").click();
+    await button("In tasks").waitFor();
     await fits();
     await button("Tasks").click();
+    await p.getByText("Mira will send the slides.").waitFor();
     await p.getByLabel("Task", { exact: true }).fill("Read chapter 2");
     await button("Add").click();
     await p.getByText("Read chapter 2").waitFor();
@@ -105,18 +143,72 @@ try {
     await fits();
     await button("Settings").click();
     await fits();
+    for (const section of [
+      "Research",
+      "Government",
+      "Memory",
+      "Analytics",
+      "Account",
+      "Privacy",
+      "About",
+    ]) {
+      await visit(section);
+      await p
+        .locator(".panel h2")
+        .filter({ hasText: section })
+        .first()
+        .waitFor();
+      await fits();
+      if (section === "Memory") {
+        await p
+          .getByLabel("Memory", { exact: true })
+          .fill("Use short explanations");
+        await button("Remember").click();
+        await p
+          .getByText("Use short explanations", { exact: false })
+          .first()
+          .waitFor();
+      }
+      if (section === "Analytics") await button("Check connection").click();
+      if (section === "Account")
+        await p.getByLabel(/Display name on this device/).fill("Test");
+      if (section === "Privacy") {
+        const event = p.waitForEvent("download");
+        await button("Export data").click();
+        assert.equal((await event).suggestedFilename(), "vaani-export.json");
+      }
+      console.log(width, section, "checked");
+    }
     await button("Documents").click();
+    await message.fill("preserve this draft");
     await p
       .locator("input[type=file]")
       .first()
-      .setInputFiles({
-        name: "notes.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from(
-          "Deadlock occurs when processes wait indefinitely for resources.",
-        ),
-      });
-    await p.getByText(/notes.txt/).waitFor({ timeout: 90000 });
+      .setInputFiles([
+        {
+          name: "notes.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from(
+            "Deadlock occurs when processes wait indefinitely for resources.",
+          ),
+        },
+        {
+          name: "extra.md",
+          mimeType: "text/markdown",
+          buffer: Buffer.from("Queue and stack."),
+        },
+      ]);
+    await p
+      .getByRole("button", { name: /notes.txt/ })
+      .waitFor({ timeout: 90000 });
+    assert.equal(await message.inputValue(), "preserve this draft");
+    await button("Search all documents (2)").waitFor();
+    await p.getByText(/Concept links/).click();
+    await p.getByLabel("Start concept").selectOption("deadlock");
+    await p.getByLabel("End concept").selectOption("resources");
+    await button("Use path in search").click();
+    assert.match(await message.inputValue(), /deadlock.*resources/);
+    await p.getByText(/Concept links/).click();
     await p.getByLabel("Message", { exact: true }).fill("deadlock");
     await button("Search passages without AI").click();
     await p.getByText("Matching passages").waitFor();
@@ -130,6 +222,16 @@ try {
     await button("History").click();
     await p.getByText(/Saved on this device · 1/).click();
     await p.getByText("Matching passages").waitFor();
+    await p.getByLabel("History language").selectOption({ label: "Hindi" });
+    await p.getByText("No saved replies match these filters.").waitFor();
+    await p.getByLabel("History language").selectOption("");
+    await p.getByLabel("Search history").fill("nonexistent");
+    await p.getByText("No saved replies match these filters.").waitFor();
+    await p.getByLabel("Search history").fill("");
+    await visit("Study");
+    await message.fill("Operating systems manage memory and devices.");
+    await button("Create revision notes offline").click();
+    await button("Reveal answer").click();
     await context.setOffline(false);
     assert.deepEqual(errors, []);
     console.log(width, "passed");
