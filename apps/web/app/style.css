@@ -607,3 +607,8 @@
 .app .panel .row > button[aria-label="Delete file"] {
   flex-shrink: 0;
 }
+.app fieldset.tools {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}

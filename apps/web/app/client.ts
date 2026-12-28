@@ -53,7 +53,13 @@ export const api =
       ? "https://vaaniai-api.onrender.com"
       : "http://localhost:8000")) + "/api/v1";
 export let auth: SupabaseClient | undefined;
-export async function health() {
+let starting: Promise<any> | undefined;
+export function health() {
+  return (starting ??= loadHealth().finally(() => {
+    starting = undefined;
+  }));
+}
+async function loadHealth() {
   const r = await fetch(api + "/health", {
     signal: AbortSignal.timeout(75000),
   });
@@ -73,10 +79,23 @@ export async function health() {
   return h;
 }
 let pending: Promise<string> | undefined;
+let temporaryGuest: string | undefined;
+export function clearGuest() {
+  temporaryGuest = undefined;
+  try {
+    localStorage.removeItem("guest");
+  } catch {}
+}
 async function session() {
+  // Requests made during startup must see an existing signed-in session.
+  if (!auth && starting) await starting;
   const s = await auth?.auth.getSession();
   if (s?.data.session) return s.data.session.access_token;
-  let key = localStorage.getItem("guest");
+  let key = temporaryGuest;
+  if (!key)
+    try {
+      key = localStorage.getItem("guest") || undefined;
+    } catch {}
   if (!key) {
     const r = await fetch(api + "/auth/guest", {
       method: "POST",
@@ -84,7 +103,11 @@ async function session() {
     });
     if (!r.ok) throw Error("Guest access unavailable");
     key = (await r.json()).token as string;
-    localStorage.setItem("guest", key);
+    try {
+      localStorage.setItem("guest", key);
+    } catch {
+      temporaryGuest = key;
+    }
   }
   return key;
 }
@@ -94,9 +117,11 @@ export async function call(
   signal?: AbortSignal,
   method?: string,
 ) {
+  signal?.throwIfAborted();
   const token = await (pending ??= session().finally(() => {
     pending = undefined;
   }));
+  signal?.throwIfAborted();
   const form = body instanceof FormData;
   const r = await fetch(api + path, {
     signal: signal

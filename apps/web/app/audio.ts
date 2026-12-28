@@ -181,11 +181,11 @@ export function useVoice(
     };
     next();
   }
-  async function upload(
-    file: Blob,
-    name = "voice.webm",
-    id = generation.current,
-  ) {
+  async function upload(file: Blob, name = "voice.webm", id?: number) {
+    if (id === undefined) {
+      stop();
+      id = generation.current;
+    }
     if (file.size > 12000000) {
       error("Choose an audio file under 12 MB.");
       set("Idle");
@@ -222,14 +222,20 @@ export function useVoice(
     }
     stop();
     const id = generation.current;
-    if (!sessionStorage.getItem("consent")) {
+    let consent = false;
+    try {
+      consent = !!sessionStorage.getItem("consent");
+    } catch {}
+    if (!consent) {
       if (
         !confirm(
           "Record speech for transcription? Get consent from everyone present. Audio may reach your browser’s speech service or the configured AI provider. VaaniAI does not save recordings.",
         )
       )
         return;
-      sessionStorage.setItem("consent", "yes");
+      try {
+        sessionStorage.setItem("consent", "yes");
+      } catch {}
     }
     let media: MediaStream | undefined,
       ctx: AudioContext | undefined,
@@ -238,8 +244,10 @@ export function useVoice(
       cancelAnimationFrame(frame);
       media?.getTracks().forEach((t) => t.stop());
       if (ctx?.state !== "closed") ctx?.close();
-      level.current = 0;
-      end.current = null;
+      if (id === generation.current) {
+        level.current = 0;
+        end.current = null;
+      }
     }
     try {
       if (!navigator.mediaDevices?.getUserMedia)
@@ -259,6 +267,10 @@ export function useVoice(
       }
       ctx = new AudioContext();
       await ctx.resume();
+      if (id !== generation.current) {
+        cleanup();
+        return;
+      }
       const node = ctx.createAnalyser();
       node.fftSize = 1024;
       ctx.createMediaStreamSource(media).connect(node);
@@ -338,6 +350,7 @@ export function useVoice(
       meter();
     } catch (e) {
       cleanup();
+      if (id !== generation.current) return;
       set("Idle");
       error(
         (e as Error).name === "NotAllowedError"

@@ -214,6 +214,44 @@ try {
     await p.getByText("Matching passages").waitFor();
     await fits();
     await button("Save offline").click();
+    const repeated = p.waitForRequest(
+      (r) => r.method() === "POST" && r.url().includes("/api/v1/"),
+    );
+    await button("Retry").click();
+    assert.equal(
+      new URL((await repeated).url()).pathname,
+      "/api/v1/documents/search",
+    );
+    await button("Save offline").waitFor();
+    await p.getByRole("button", { name: /notes.txt/ }).click();
+    assert.equal(await p.locator(".message").count(), 0);
+    let release;
+    const hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    await p.route("**/documents/search", async (route) => {
+      await hold;
+      await route
+        .fulfill({
+          json: [
+            { id: 1, name: "notes.txt", page: 1, text: "Delayed passage" },
+          ],
+        })
+        .catch(() => {});
+    });
+    const started = p.waitForRequest(
+      (r) => r.method() === "POST" && r.url().endsWith("/documents/search"),
+    );
+    await button("Search passages without AI").click();
+    await started;
+    await button("Translate").click();
+    release();
+    await p.unrouteAll({ behavior: "wait" });
+    await button("Station directions").click();
+    await button("Send").click();
+    await button("Correct translation").waitFor();
+    assert.equal(await p.getByText("Matching passages").count(), 0);
+    await button("Tasks").click();
     await p.evaluate(() => navigator.serviceWorker.ready);
     await context.setOffline(true);
     await p.reload({ waitUntil: "domcontentloaded" });
@@ -233,6 +271,18 @@ try {
     await button("Create revision notes offline").click();
     await button("Reveal answer").click();
     await context.setOffline(false);
+    await p.addInitScript(() => {
+      Storage.prototype.setItem = function () {
+        throw new DOMException("No space", "QuotaExceededError");
+      };
+    });
+    await p.reload({ waitUntil: "domcontentloaded" });
+    await button("Start Free Trial").click();
+    await p.getByText(/Browser storage is unavailable/).waitFor();
+    await button("Translate").click();
+    await button("Station directions").click();
+    await button("Send").click();
+    await button("Correct translation").waitFor();
     assert.deepEqual(errors, []);
     console.log(width, "passed");
     await context.close();

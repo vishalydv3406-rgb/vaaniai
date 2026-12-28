@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  clearGuest,
   auth,
   langs,
   call,
@@ -190,6 +191,7 @@ function Workspace() {
     source = translate && prefs.input === "auto" ? "hi" : prefs.input,
     input = translate && turn ? prefs.output : source,
     output = translate && turn ? source : prefs.output;
+  const [storageIssue, storageWarning] = useState(false);
   const [saved, saveOffline] = useState<Row[]>([]);
   function keep(rows: Row[]) {
     try {
@@ -227,8 +229,18 @@ function Workspace() {
   }, [page, h, signed]);
   const status = busy ? "Thinking" : voice.state;
   const set = (p: Partial<typeof prefs>) => setPrefs((x) => ({ ...x, ...p }));
-  const fail = (e: unknown) =>
-    warn(e instanceof Error ? e.message : "Try again");
+  const fail = (e: unknown) => {
+    if (e instanceof Error && e.name === "TimeoutError")
+      warn("The server took too long. Check your connection and retry.");
+    else if (
+      e instanceof TypeError &&
+      /fetch|network|load failed/i.test(e.message)
+    )
+      warn(
+        "Unable to reach the server. Check your connection or try again in a moment.",
+      );
+    else warn(e instanceof Error ? e.message : "Try again");
+  };
   useEffect(() => {
     try {
       setPrefs({
@@ -244,8 +256,12 @@ function Workspace() {
   }, []);
   useEffect(() => {
     if (ready) {
-      localStorage.setItem("settings", JSON.stringify(prefs));
-      localStorage.setItem("tasks", JSON.stringify(todo));
+      try {
+        localStorage.setItem("settings", JSON.stringify(prefs));
+        localStorage.setItem("tasks", JSON.stringify(todo));
+      } catch {
+        storageWarning(true);
+      }
     }
   }, [prefs, todo, ready]);
   useEffect(() => {
@@ -257,6 +273,10 @@ function Workspace() {
       ) {
         abort.current?.abort();
         abort.current = null;
+        working(false);
+        voice.stop();
+        uploadNote("");
+        warn("");
         show([]);
         read([]);
         fillInbox([]);
@@ -274,12 +294,12 @@ function Workspace() {
     let active = true;
     if (!h) return;
     async function load() {
-      if (docs) {
+      if (docs && !abort.current) {
         const list = await call("/documents");
-        if (!active) return;
+        if (!active || abort.current) return;
         store(list);
         const links = await call("/graph");
-        if (active) graph(links);
+        if (active && !abort.current) graph(links);
       }
       if (page === "Memory" || page === "History" || page === "Analytics") {
         const r = await call(
@@ -331,6 +351,7 @@ function Workspace() {
       set({ output: prefs.output === "en" ? "hi" : "en" });
     abort.current?.abort();
     abort.current = null;
+    working(false);
     voice.stop();
     warn("");
     toggle(false);
@@ -387,7 +408,12 @@ function Workspace() {
     next();
   }
   async function send(q = draft, custom?: string) {
-    if (!q.trim() || busy || voice.state === "Listening") return;
+    if (
+      !q.trim() ||
+      busy ||
+      ["Listening", "Transcribing"].includes(voice.state)
+    )
+      return;
     voice.stop();
     if (translate && mode === "Translate" && input === output) {
       warn("Select different languages for the two speakers.");
@@ -549,6 +575,7 @@ function Workspace() {
           for (const b of blocks) {
             if (!b.startsWith("data: ")) continue;
             const e = JSON.parse(b.slice(6));
+            a.signal.throwIfAborted();
             if (e.error) throw Error(e.error);
             msg = { ...msg, ...e, answer: msg.answer + (e.delta || "") };
             show([...prior, msg]);
@@ -569,12 +596,14 @@ function Workspace() {
     } catch (e) {
       if (!a.signal.aborted || abort.current === a) {
         if (!a.signal.aborted) fail(e);
-        write(q);
+        write((current) => current || q);
         show(prior);
       }
     } finally {
-      if (abort.current === a) abort.current = null;
-      working(false);
+      if (abort.current === a) {
+        abort.current = null;
+        working(false);
+      }
     }
   }
   const last = useRef(false);
@@ -595,6 +624,43 @@ function Workspace() {
       else if (prefs.hands && draft && talk && !error) send();
     }
   }, [voice.state, draft]);
+  async function searchPassages(query = draft) {
+    if (busy || !query.trim()) return;
+    const controller = new AbortController();
+    abort.current = controller;
+    working(true);
+    warn("");
+    try {
+      const results = await call(
+        "/documents/search",
+        { text: query, document: doc },
+        controller.signal,
+      );
+      if (controller.signal.aborted || abort.current !== controller) return;
+      const result = {
+        question: query,
+        agent: "Passage search",
+        language: langs[output],
+        answer: results.length ? "Matching passages" : "No matches",
+        sources: results,
+      };
+      show((old) => [
+        ...old.filter((x) => x.agent !== "Passage search"),
+        result,
+      ]);
+    } catch (e) {
+      if (!controller.signal.aborted) fail(e);
+    } finally {
+      if (abort.current === controller) {
+        abort.current = null;
+        working(false);
+      }
+    }
+  }
+  function chooseFile(id: string) {
+    pick(id);
+    show((old) => old.filter((m) => m.agent !== "Passage search"));
+  }
   async function attach(batch: File[]) {
     if (!batch.length || busy) return;
     warn("");
@@ -673,7 +739,7 @@ function Workspace() {
       const list = await call("/documents", undefined, controller.signal);
       if (controller.signal.aborted) return;
       store(list);
-      pick(ids.length === 1 ? ids[0] : "");
+      if (ids.length) chooseFile(ids.length === 1 ? ids[0] : "");
       graph(await call("/graph", undefined, controller.signal));
     } catch (e) {
       if (!controller.signal.aborted) fail(e);
@@ -682,8 +748,10 @@ function Workspace() {
           "Upload stopped. Refresh Documents to check files already received.",
         );
     } finally {
-      if (abort.current === controller) abort.current = null;
-      working(false);
+      if (abort.current === controller) {
+        abort.current = null;
+        working(false);
+      }
     }
   }
   async function remove(id: string) {
@@ -693,7 +761,8 @@ function Workspace() {
       read(reading.filter((x) => x.id !== id));
       store(files.filter((x) => x.id !== id));
       if (docs) {
-        pick("");
+        uploadNote("");
+        chooseFile("");
         graph(await call("/graph"));
       }
     } catch (e) {
@@ -716,7 +785,10 @@ function Workspace() {
     </button>
   );
   const tools = (
-    <div className="row tools">
+    <fieldset
+      disabled={busy || ["Listening", "Transcribing"].includes(status)}
+      className="row tools"
+    >
       <Lang
         label="Input language"
         auto={!translate}
@@ -743,7 +815,7 @@ function Workspace() {
             : set(turn && translate ? { input: v } : { output: v })
         }
       />
-    </div>
+    </fieldset>
   );
   const compose = (
     <div className="composer">
@@ -808,7 +880,9 @@ function Workspace() {
           <button
             className="send"
             aria-label="Send"
-            disabled={!draft.trim() || status === "Listening"}
+            disabled={
+              !draft.trim() || ["Listening", "Transcribing"].includes(status)
+            }
             onClick={() => send()}
           >
             <ArrowUp />
@@ -977,6 +1051,13 @@ function Workspace() {
         </aside>
       )}
       <main className="container">
+        {storageIssue && (
+          <p role="status">
+            Browser storage is unavailable. New tasks, settings and guest access
+            may be lost on reload. Export important data before closing this
+            tab.
+          </p>
+        )}
         {error && (
           <div role="alert">
             {error}
@@ -988,7 +1069,7 @@ function Workspace() {
                       "Replace this invalid guest session? You will lose access to the old guest history in this browser.",
                     )
                   ) {
-                    localStorage.removeItem("guest");
+                    clearGuest();
                     location.reload();
                   }
                 }}
@@ -1029,6 +1110,7 @@ function Workspace() {
                     onClick={() => {
                       abort.current?.abort();
                       abort.current = null;
+                      working(false);
                       voice.stop();
                       show([]);
                       change(crypto.randomUUID());
@@ -1110,6 +1192,7 @@ function Workspace() {
                     </div>
                     <div className="row wrap">
                       <select
+                        disabled={busy}
                         aria-label="Translation action"
                         value={mode}
                         onChange={(e) => select(e.target.value)}
@@ -1171,7 +1254,8 @@ function Workspace() {
                       <button
                         aria-pressed={!doc}
                         className={!doc ? "chosen" : ""}
-                        onClick={() => pick("")}
+                        disabled={busy}
+                        onClick={() => chooseFile("")}
                       >
                         Search all documents ({files.length})
                       </button>
@@ -1181,7 +1265,8 @@ function Workspace() {
                         <button
                           aria-pressed={doc === x.id}
                           className={doc === x.id ? "chosen" : ""}
-                          onClick={() => pick(doc === x.id ? "" : x.id)}
+                          disabled={busy}
+                          onClick={() => chooseFile(doc === x.id ? "" : x.id)}
                         >
                           {x.name} · {x.count}{" "}
                           {x.count === 1 ? "passage" : "passages"}{" "}
@@ -1189,6 +1274,7 @@ function Workspace() {
                         </button>
                         <button
                           aria-label="Delete file"
+                          disabled={busy}
                           onClick={() => remove(x.id)}
                         >
                           <Trash2 />
@@ -1223,27 +1309,8 @@ function Workspace() {
                       </details>
                     )}
                     <button
-                      onClick={() =>
-                        call("/documents/search", {
-                          text: draft,
-                          document: doc,
-                        })
-                          .then((r) =>
-                            show([
-                              {
-                                question: draft,
-                                agent: "Passage search",
-                                language: langs[output],
-                                answer: r.length
-                                  ? "Matching passages"
-                                  : "No matches",
-                                sources: r,
-                              },
-                            ]),
-                          )
-                          .catch(fail)
-                      }
-                      disabled={!draft.trim()}
+                      onClick={() => searchPassages()}
+                      disabled={busy || !draft.trim() || !files.length}
                     >
                       Search passages without AI
                     </button>
@@ -1481,7 +1548,11 @@ function Workspace() {
                       {!translate && (
                         <button
                           disabled={busy}
-                          onClick={() => send(x.question)}
+                          onClick={() =>
+                            x.agent === "Passage search"
+                              ? searchPassages(x.question)
+                              : send(x.question)
+                          }
                         >
                           <RotateCcw size={16} />
                           Retry
@@ -2047,9 +2118,11 @@ function Workspace() {
                           store([]);
                           graph([]);
                           setText("");
-                          sessionStorage.removeItem("consent");
+                          try {
+                            sessionStorage.removeItem("consent");
+                          } catch {}
                           release();
-                          if (!signed) localStorage.removeItem("guest");
+                          if (!signed) clearGuest();
                           keep([]);
                           tasks([]);
                           setPrefs(defaults);
