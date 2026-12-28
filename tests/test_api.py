@@ -188,3 +188,41 @@ def test_plain_search_is_private(monkeypatch):
            files={"file": ("note.txt", b"Networks route packets")}).raise_for_status()
     result = c.post(prefix + "/documents/search", headers=h, json={"text":"packets"})
     assert result.json()[0]["name"] == "note.txt"
+
+
+def test_task_and_memory_scope():
+    a,b = account(),account()
+    original = {"text":"Read notes","due":100}
+    uid = c.post(prefix+"/items/task",json=original,headers=a).json()["id"]
+    assert c.get(prefix+"/reminders",headers=a).json()[0]["id"] == uid
+    assert c.get(prefix+"/reminders",headers=b).json() == []
+    for who,kind in [(a,"memory"),(b,"task")]:
+        assert c.post(prefix+"/items/"+kind+"/"+uid, headers=who, json=original).status_code == 404
+    assert c.post(prefix+"/items/task/"+uid,headers=a,json={**original,"done":True}).is_success
+    assert c.get(prefix+"/reminders",headers=a).json() == []
+
+
+def test_translation_cache(monkeypatch):
+    calls = []
+    def model(*args):
+        calls.append(1)
+        yield "Hello"
+    monkeypatch.setattr(agents,"generate",model)
+    a,b = account(),account()
+    for who, src in [(a,"Hindi"),(a,"Hindi"),(b,"Hindi"),(a,"Marathi")]:
+        result = c.post(prefix+"/translate",json={"text":"नमस्ते","source":src},headers=who)
+        assert result.json()["answer"] == "Hello"
+    assert len(calls)==3
+
+
+def test_synthesis():
+    import wave, io
+    a = account()
+    for code, word in zip(c.get(prefix+"/languages").json()["synthesis"],
+            ["Hello","नमस्ते","வணக்கம்","నమస్కారం","স্বাগতম","नमस्कार","નમસ્તે","ನಮಸ್ಕಾರ",
+             "നമസ്കാരം","ਸਤ ਸ੍ਰੀ ਅਕਾਲ","سلام","ନମସ୍କାର","নমস্কাৰ","नमस्ते","नमस्कार","سلام"],strict=True):
+        r=c.post(prefix+"/voice/synthesize",headers=a,json={"language":code,"text":word})
+        assert r.status_code==200,code
+        with wave.open(io.BytesIO(r.content)) as f:
+            assert f.getnframes()>500 and any(f.readframes(f.getnframes()))
+    assert c.post(prefix+"/voice/synthesize",headers=a,json={"language":"xx","text":"test"}).status_code==422

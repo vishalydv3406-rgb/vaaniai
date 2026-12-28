@@ -125,3 +125,16 @@ def rest(owner, method="GET", params=None, body=None):
     )
     response.raise_for_status()
     return response.json()
+
+
+def edit(owner, kind, uid, data):
+    """Restrict both the owner and kind even when an ID is known."""
+    if gateway:
+        return bool(rest(owner, "PATCH", {
+            "owner": "eq." + owner, "kind": "eq." + kind,
+            "id": "eq." + uid, "select": "id",
+        }, {"data": data}))
+    with tx(owner) as c:
+        return bool(c.execute(records.update().where(
+            records.c.owner == owner, records.c.kind == kind, records.c.id == uid
+        ).values(data=data)).rowcount)

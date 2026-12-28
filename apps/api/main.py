@@ -17,7 +17,9 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 import httpx
 from sqlalchemy.exc import SQLAlchemyError
 from . import db
-from ai import rag, agents, models
+from ai import rag, agents, models, speech
+import sys, subprocess, threading
+from fastapi.responses import Response
 
 env = os.getenv
 app = FastAPI(title="VaaniAI", version="1.0")
@@ -86,6 +88,7 @@ def health():
     gem = bool(env("GEMINI_API_KEY") and env("GEMINI_MODEL"))
     return dict(
         status="ok",
+        voices=speech.VOICES,
         generation=gem or bool(env("LOCAL_MODEL")),
         speech=gem or bool(env("WHISPER_MODEL")),
         dense=bool(env("E5_MODEL")),
@@ -135,6 +138,7 @@ user = Depends(identify)
 
 
 class Ask(BaseModel):
+    source: str = Field(default="Auto", max_length=35)
     text: str = Field(min_length=1, max_length=20000, pattern=r"\S")
     mode: str = Field(default="Auto", max_length=30)
     language: str = Field(default="the language of the question", max_length=50)
@@ -199,14 +203,28 @@ def voice(file: UploadFile, lang: str = Query("auto", pattern="^[a-z]{2,4}$"), u
 
 
 class Note(BaseModel):
-    text: str = Field(min_length=1, max_length=1000)
-    due: float | None = None
+    text: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+    due: float | None = Field(default=None, ge=0, le=253402300799, allow_inf_nan=False)
     done: bool = False
 
 
 @app.post(prefix + "/items/{kind}")
 def add(kind: Literal["memory", "task", "note", "feedback"], a: Note, u=user):
     return dict(id=db.save(u, kind, a.model_dump()))
+
+
+@app.post(prefix + "/items/{kind}/{uid}")
+def edit(kind: Literal["memory", "task", "note"], uid: uuid.UUID, a: Note, u=user):
+    if not db.edit(u, kind, str(uid), a.model_dump()):
+        raise HTTPException(404, "Record not found")
+    return {"id": str(uid)}
+
+
+@app.get(prefix + "/reminders")
+def reminders(u=user):
+    now = time.time()
+    return [t for t in db.rows(u, "task", limit=None)
+            if not t.get("done") and t.get("due") is not None and t["due"] <= now]
 
 
 @app.get(prefix + "/items/{kind}")
@@ -239,9 +257,25 @@ def events(a, u):
     meta = {}
     ttft = None
     try:
+        recent = db.rows(u, "message", 100)
+        # Reuse only identical translations. Translation has no memory or room context.
+        if a.mode == "Translate":
+            for old in recent:
+                if (old["mode"] == a.mode and old["question"] == a.text and
+                    old["language"] == a.language and old.get("style") == a.style and
+                    old.get("source") == a.source and time.time()-old["created"] < 3600 and
+                    not old.get("cache")):
+                    ms = round(1000 * (time.monotonic()-start))
+                    copy = {k:v for k,v in old.items() if k not in ("created","kind","id")}
+                    copy.update(cache=True, room=a.room, ms=ms, ttft=ms)
+                    uid = db.save(u, "message", copy)
+                    yield dict(agent="Translate", sources=[], cache=True)
+                    yield dict(delta=old["answer"])
+                    yield dict(done=True, id=uid, ms=ms, verification=None)
+                    return
         history = [
             dict(user=m["question"][:500], assistant=m["answer"][:800])
-            for m in db.rows(u, "message", 100)
+            for m in recent
             if m["room"] == a.room
         ][0:3][::-1]
         memory = [m["text"] for m in db.rows(u, "memory", 5)]
@@ -261,7 +295,7 @@ def events(a, u):
                     u,
                     "message",
                     dict(
-                        room=a.room,
+                        room=a.room, source=a.source, style=a.style,
                         question=a.text,
                         answer=full,
                         language=a.language,
@@ -306,7 +340,9 @@ def chat(a: Ask, request: Request, u=user):
 @app.get(prefix + "/analytics")
 def analytics(u=user):
     rows = db.rows(u, "message", 500)
-    return [dict(ms=m["ms"], ttft=m["ttft"], agent=m["agent"]) for m in rows]
+    return [dict(ms=m["ms"], ttft=m["ttft"], agent=m["agent"], created=m["created"],
+                 verification=m.get("verification"), sources=len(m.get("sources", [])),
+                 cache=m.get("cache",False)) for m in rows]
 
 
 @app.websocket("/ws/conversation")
@@ -323,3 +359,42 @@ async def socket(ws: WebSocket):
         await ws.close()
     except Exception:
         await ws.close(code=1008)
+
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1500, pattern=r"\S")
+    language: str = Field(max_length=4)
+    rate: float = Field(default=1, ge=0.5, le=2)
+    pitch: float = Field(default=1, ge=0.5, le=2)
+
+
+slots = threading.BoundedSemaphore(2)
+
+
+@app.post(prefix + "/voice/synthesize", response_class=Response)
+def synthesize(a: SpeechRequest, u=user):
+    if a.language not in speech.VOICES or "\x00" in a.text:
+        raise HTTPException(422, "Unsupported voice or invalid text")
+    if not slots.acquire(blocking=False):
+        raise HTTPException(429, "Speech server busy. Try again.")
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "ai.speech", a.language, str(a.rate), str(a.pitch)],
+            input=a.text.encode(), capture_output=True, timeout=12, check=True,
+        )
+        return Response(proc.stdout, media_type="audio/wav",
+                        headers={"Content-Disposition": "attachment; filename=vaani.wav"})
+    except subprocess.SubprocessError:
+        raise HTTPException(422, "Unable to synthesize. Try a shorter passage.")
+    finally:
+        slots.release()
+
+
+@app.get(prefix + "/agents")
+def agent_list():
+    return {"modes": list(agents.roles), "routing": "Explicit mode or keyword rules"}
+
+
+@app.get(prefix + "/languages")
+def language_list():
+    return {"synthesis": speech.VOICES, "engine": "eSpeak NG",
+            "recognition": "Whisper" if env("WHISPER_MODEL") else "provider or browser"}

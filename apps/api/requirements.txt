@@ -10,3 +10,5 @@ python-docx==1.2.0
 pypdfium2>=5,<6
 pillow>=12.2
 opentelemetry-instrumentation-fastapi
+
+espeakng-loader==0.2.4

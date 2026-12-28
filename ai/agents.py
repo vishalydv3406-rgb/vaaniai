@@ -101,6 +101,8 @@ def answer(req, sources, history, memory):
     )
     if any(x.get("sample") for x in sources):
         system += " Explain that this summary covers sampled excerpts only."
+    if agent == "Translate":
+        system += " Source language: " + req.source
     prompt = req.text
     if agent not in ("Translate", "Transliterate", "Rewrite"):
         prompt = json.dumps(
