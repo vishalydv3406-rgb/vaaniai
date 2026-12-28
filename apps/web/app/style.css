@@ -612,3 +612,28 @@
   border: 0;
   padding: 0;
 }
+.app .task-board progress {
+  accent-color: var(--cyan);
+  width: min(100%, 210px);
+}
+.app .task-board label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.app .task-board input:checked + span {
+  text-decoration: line-through;
+  color: var(--sub);
+}
+.app .task-board input[type="checkbox"] {
+  width: 22px;
+  flex-shrink: 0;
+  accent-color: var(--cyan);
+}
+.app .task-board article {
+  padding: 16px;
+}
+.app .task-board :is(input[type="search"], input[aria-label="Task"]) {
+  flex: 1 1 200px;
+}

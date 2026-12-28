@@ -19,3 +19,8 @@ __pycache__/
 .vercel/
 
 apps/web/public/runtime/
+
+# Local distribution archives and prompt attachments
+/VaaniAI*.zip
+/upload/
+/.codex/

@@ -130,10 +130,33 @@ try {
     await p.getByLabel("Task", { exact: true }).fill("Read chapter 2");
     await button("Add").click();
     await p.getByText("Read chapter 2").waitFor();
+    await p
+      .locator(".task-board article")
+      .filter({ hasText: "Read chapter 2" })
+      .getByRole("button", { name: "Edit task" })
+      .click();
+    await p.getByLabel("Task", { exact: true }).fill("Review chapter 2");
+    await p.getByLabel("Due", { exact: true }).fill("2024-01-01T12:00");
+    await button("Save changes").click();
+    await p.getByLabel("Task status").selectOption("Overdue");
+    await p.getByLabel("Search tasks").fill("chapter");
+    assert.equal(await p.locator(".task-board article").count(), 1);
+    const exportTasks = p.waitForEvent("download");
+    await button("Export visible tasks").click();
+    const file = await exportTasks;
+    const { readFile } = await import("node:fs/promises");
+    assert.deepEqual(
+      JSON.parse(await readFile(await file.path(), "utf8")).map((x) => x.text),
+      ["Review chapter 2"],
+    );
+    await p.getByLabel("Review chapter 2").click();
+    await p.getByLabel("Task status").selectOption("Completed");
+    assert(await p.getByLabel("Review chapter 2").isChecked());
+    await fits();
     await p.reload({ waitUntil: "networkidle" });
     await button("Start Free Trial").click();
     await button("Tasks").click();
-    await p.getByText("Read chapter 2").waitFor();
+    await p.getByText("Review chapter 2").waitFor();
     await p.getByLabel("Reminder", { exact: true }).fill("Test scheduled task");
     await p.getByLabel("Remind at").fill("2025-01-01T12:30");
     await button("Schedule").click();
@@ -252,20 +275,33 @@ try {
     await button("Correct translation").waitFor();
     assert.equal(await p.getByText("Matching passages").count(), 0);
     await button("Tasks").click();
+    await button("Translate").click();
+    await button("Station directions").click();
+    await button("Send").click();
+    await button("Save offline").click();
+    await p.getByText("My saved translations").waitFor();
     await p.evaluate(() => navigator.serviceWorker.ready);
     await context.setOffline(true);
     await p.reload({ waitUntil: "domcontentloaded" });
     await button("Start Free Trial").click();
     if (width === 390) await button("Menu").click();
     await button("History").click();
-    await p.getByText(/Saved on this device · 1/).click();
+    await p.getByText(/Saved on this device · 2/).click();
     await p.getByText("Matching passages").waitFor();
-    await p.getByLabel("History language").selectOption({ label: "Hindi" });
+    await p.getByLabel("Search history").fill("indefinitely");
+    await p.getByText(/notes.txt · p. 1/).click();
+    await p.getByText(/Deadlock occurs when processes/).waitFor();
+    await p.getByLabel("Search history").fill("");
+    await p.getByLabel("History language").selectOption({ label: "Marathi" });
     await p.getByText("No saved replies match these filters.").waitFor();
     await p.getByLabel("History language").selectOption("");
     await p.getByLabel("Search history").fill("nonexistent");
     await p.getByText("No saved replies match these filters.").waitFor();
     await p.getByLabel("Search history").fill("");
+    await button("Translate").click();
+    await p.getByText("My saved translations").click();
+    await button("Reuse phrase").click();
+    assert((await message.inputValue()).length > 5);
     await visit("Study");
     await message.fill("Operating systems manage memory and devices.");
     await button("Create revision notes offline").click();

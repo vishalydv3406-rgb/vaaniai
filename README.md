@@ -34,9 +34,16 @@ Device assistant replies use the [Prompt API](https://developer.chrome.com/docs/
 * **Documents** can opt into [Gemini Embedding 2](https://ai.google.dev/gemini-api/docs/embeddings) for up to 12 extracted passages. This sends the complete text to Google. Searching such an index sends the query for vectorization. A failed query embedding falls back to keyword matching. The concept explorer connects terms that share passages. Edges are associations, not established facts.
 * **Tasks** has device notes, calendar file export and a separate server reminder inbox. Apply [migration 003](database/003.sql) after 001 and 002 on Supabase. The minute job marks pending reminders even while the API sleeps. Browser clients poll while the inbox is open.
 * **Settings** has opt-in [Qwen 0.5B](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) and [Whisper Tiny](https://huggingface.co/Xenova/whisper-tiny) workers. Weights are downloaded on first use. Browser storage, memory and network access determine availability. Worker initialization was tested separately from inference. Disable these switches to use the hosted providers. Microphone recognition, file processing and chat are separate settings.
-* **Save offline** writes the chosen question and reply as plain text on this browser. **History** exposes these copies across sign-outs. Remove copies separately or erase application data. Do not enable on shared devices.
+* **Tasks** supports editing, local due dates, completion tracking, calendar files, and searching or filtering by status. Export visible tasks writes only the displayed subset as JSON.
+* **Save offline** writes the chosen question, reply and any quoted passages as plain text on this browser. You can search saved excerpts and filenames in **History**, even after removing the source document. Earlier saves without excerpts need to be saved again. **Translate → My saved translations** lets you reuse and play saved translations, including corrections. **History** exposes these copies across sign-outs. Remove copies separately or erase application data. Do not enable on shared devices.
 * **Analytics** displays the latest request timings, traces and exact translation cache hits. **Run speech test** sends one synthetic phrase through WAV synthesis and the configured recognizer. It uses provider quota. WER uses whitespace-delimited words and CER uses normalized Unicode code points. Each test is a smoke test, not a general accuracy estimate.
 * **Download WAV** and the server voice option use [eSpeak NG](https://github.com/espeak-ng/espeak-ng) for up to 1,500 characters. Audio is generated on demand. Playback prefers a matching device voice. Server synthesis transmits the reply text to the API.
+
+## Running the source ZIP
+
+Extract the entire folder, including hidden files. Open a terminal in the directory containing `docker-compose.yml`. With Docker Compose installed, run `docker compose up --build` and visit [localhost:3000](http://localhost:3000). The first build downloads dependencies. Run `docker compose down` to stop the services. The SQLite volume is retained.
+
+For setup without Docker, use the commands below. On Windows PowerShell, activate the environment with `.\.venv\Scripts\Activate.ps1` instead of the Unix activation line. The ZIP excludes installed dependencies, account data, model weights, Git history and credentials. The included `.env.example` is a template. Local tasks, saved search results, guest documents, matching travel phrases, extractive notes and cards need no provider key. Generative features require a configured model.
 
 ## Start locally
 
@@ -140,7 +147,7 @@ npx playwright install chromium
 npm start
 ```
 
-Run the load script with the API running. In another terminal run `npm --prefix apps/web test` with both services up. Run `python scripts/check.py` from the repository root to check Git history and built JavaScript for common secret patterns.
+Run the load script with the API running. In another terminal run `npm --prefix apps/web test` with both services up. In a Git checkout, run `python scripts/check.py` from the repository root to check Git history and built JavaScript for common secret patterns.
 
 * 33 API and unit tests passed locally. Production build and TypeScript checks passed. Chromium at 1440×960 and 390×844 passed the task, upload, search and denial flows. Axe reported zero WCAG A/AA violations on the two landing-page scans.
 * [Local health test](docs/load.json) with four concurrent clients, 100 requests, zero errors. P50 7.44 ms, P95 17.75 ms, P99 59.81 ms. These measure local health checks only.

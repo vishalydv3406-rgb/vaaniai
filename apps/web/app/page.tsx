@@ -6,6 +6,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { Correction, Workbench } from "./workbench";
+import TaskBoard, { type Task } from "./task-board";
 import Landing from "./landing";
 import {
   Mic,
@@ -59,7 +60,6 @@ import {
 import { inference, release } from "./local";
 import {
   Evaluation,
-  calendar,
   Phrases,
   travelMatch,
   Graph,
@@ -160,8 +160,7 @@ function Workspace() {
     [signed, login] = useState(""),
     [mode, select] = useState("Translate"),
     [edges, graph] = useState<Row[]>([]),
-    [todo, tasks] = useState<Row[]>([]),
-    [due, when] = useState(""),
+    [todo, tasks] = useState<Task[]>([]),
     [turn, flip] = useState(false);
   const abort = useRef<AbortController | null>(null),
     audio = useRef<HTMLInputElement>(null),
@@ -247,8 +246,30 @@ function Workspace() {
         ...defaults,
         ...JSON.parse(localStorage.getItem("settings") || "{}"),
       });
-      saveOffline(JSON.parse(localStorage.getItem("offline-replies") || "[]"));
-      tasks(JSON.parse(localStorage.getItem("tasks") || "[]"));
+      const copies = JSON.parse(
+        localStorage.getItem("offline-replies") || "[]",
+      );
+      if (Array.isArray(copies))
+        saveOffline(
+          copies.filter(
+            (x) =>
+              typeof x?.question === "string" &&
+              typeof x.answer === "string" &&
+              (!x.sources || Array.isArray(x.sources)),
+          ),
+        );
+      const localTasks = JSON.parse(localStorage.getItem("tasks") || "[]");
+      if (Array.isArray(localTasks))
+        tasks(
+          localTasks
+            .filter(
+              (x) => typeof x?.text === "string" && typeof x.id === "string",
+            )
+            .map((x) => ({
+              ...x,
+              due: typeof x.due === "string" ? x.due : "",
+            })),
+        );
     } catch {}
     init(true);
     if ("serviceWorker" in navigator)
@@ -381,7 +402,13 @@ function Workspace() {
     Object.keys(langs).find((k) => langs[k] === name);
   const filtered = (x: Row) =>
     (!languageFilter || x.language === languageFilter) &&
-    [x.question, x.answer, x.language]
+    [
+      x.question,
+      x.answer,
+      x.language,
+      x.source,
+      ...(x.sources || []).flatMap((source: Row) => [source.name, source.text]),
+    ]
       .join(" ")
       .toLowerCase()
       .includes(filter.toLowerCase());
@@ -433,6 +460,7 @@ function Workspace() {
         question: q,
         answer: "",
         source: langs[input],
+        mode: translate ? mode : page,
         language: langs[output],
       },
       prior = home ? [] : messages;
@@ -1143,6 +1171,48 @@ function Workspace() {
                 {translate && (
                   <>
                     <Phrases play={play} />
+                    {saved.some((x) => x.translation) && (
+                      <details className="extras">
+                        <summary>My saved translations</summary>
+                        <p>These are device copies. Remove them in History.</p>
+                        {saved
+                          .filter((x) => x.translation)
+                          .map((x) => (
+                            <article key={x.id}>
+                              <small>
+                                {x.source} → {x.language}
+                              </small>
+                              <p dir="auto">{x.question}</p>
+                              <p dir="auto">{x.answer}</p>
+                              <div className="row wrap">
+                                <button
+                                  disabled={busy}
+                                  onClick={() => {
+                                    voice.stop();
+                                    set({
+                                      input: languageCode(x.source) || "auto",
+                                      output: languageCode(x.language) || "en",
+                                    });
+                                    flip(false);
+                                    select("Translate");
+                                    write(x.question);
+                                    field.current?.focus();
+                                  }}
+                                >
+                                  Reuse phrase
+                                </button>
+                                <button
+                                  onClick={() =>
+                                    play(x.answer, languageCode(x.language))
+                                  }
+                                >
+                                  Hear translation
+                                </button>
+                              </div>
+                            </article>
+                          ))}
+                      </details>
+                    )}
                     {mode === "Translate" && (
                       <>
                         <small>
@@ -1490,15 +1560,23 @@ function Workspace() {
                         ))}
                       {x.answer && !busy && (
                         <button
-                          disabled={saved.some(
-                            (y) =>
-                              y.question === x.question &&
-                              y.answer === x.answer,
-                          )}
+                          disabled={
+                            (x.agent === "Passage search" &&
+                              !x.sources?.length) ||
+                            saved.some(
+                              (y) =>
+                                y.question === x.question &&
+                                y.answer === x.answer &&
+                                y.language === x.language &&
+                                y.source === x.source &&
+                                JSON.stringify(y.sources || []) ===
+                                  JSON.stringify(x.sources || []),
+                            )
+                          }
                           onClick={() => {
                             if (
                               confirm(
-                                "Save this question and answer in plain text on this browser? Anyone using this browser profile can read it, even after sign-out.",
+                                "Save this reply and its source excerpts as plain text on this browser? They remain after sign-out and source deletion. Anyone using this browser profile can read them.",
                               )
                             )
                               keep([
@@ -1506,6 +1584,11 @@ function Workspace() {
                                   question: x.question,
                                   answer: x.answer,
                                   language: x.language,
+                                  source: x.source,
+                                  sources: x.sources || [],
+                                  translation:
+                                    translate && x.mode === "Translate",
+                                  savedAt: new Date().toISOString(),
                                   id: crypto.randomUUID(),
                                 },
                                 ...saved,
@@ -1583,72 +1666,7 @@ function Workspace() {
                 {compose}
               </>
             )}
-            {page === "Tasks" && (
-              <>
-                <p>
-                  Tasks and notes stay on this device. Use the reminder inbox
-                  below for server scheduling.
-                </p>
-                <div className="row wrap">
-                  <input
-                    aria-label="Task"
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    placeholder="Add a task or note"
-                  />
-                  <input
-                    type="datetime-local"
-                    aria-label="Due"
-                    value={due}
-                    onChange={(e) => when(e.target.value)}
-                  />
-                  <button
-                    className="primary"
-                    disabled={!text.trim()}
-                    onClick={() => {
-                      tasks([...todo, { text, due, id: crypto.randomUUID() }]);
-                      setText("");
-                      when("");
-                    }}
-                  >
-                    Add
-                  </button>
-                </div>
-                {todo.map((x) => (
-                  <div key={x.id} className="row item">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={!!x.done}
-                        onChange={() =>
-                          tasks(
-                            todo.map((y) =>
-                              x.id === y.id ? { ...x, done: !x.done } : y,
-                            ),
-                          )
-                        }
-                      />
-                      {x.text}
-                    </label>
-                    <small>{x.due?.replace("T", " ")}</small>
-                    {x.due && (
-                      <button onClick={() => calendar(x.text, x.due)}>
-                        Calendar file
-                      </button>
-                    )}
-                    <button
-                      aria-label="Delete task"
-                      onClick={() => {
-                        if (confirm("Remove task?"))
-                          tasks(todo.filter((y) => x.id !== y.id));
-                      }}
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                ))}
-              </>
-            )}
+            {page === "Tasks" && <TaskBoard items={todo} save={tasks} />}
             {page === "Tasks" && h && (
               <CloudTasks rows={inbox} load={reminders} fail={fail} />
             )}
@@ -1721,6 +1739,18 @@ function Workspace() {
                   <article key={x.id} className="message">
                     <strong dir="auto">{x.question}</strong>
                     <p dir="auto">{x.answer}</p>
+                    {x.sources?.map((source: Row, i: number) => (
+                      <details key={i}>
+                        <summary>
+                          {source.name || "Source"}
+                          {source.page ? " · p. " + source.page : ""}
+                        </summary>
+                        <blockquote dir="auto">{source.text}</blockquote>
+                      </details>
+                    ))}
+                    <button onClick={() => download(x)}>
+                      Export saved reply
+                    </button>
                     <button
                       onClick={() => {
                         if (confirm("Remove this device copy?"))
