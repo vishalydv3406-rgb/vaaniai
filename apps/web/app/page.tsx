@@ -54,6 +54,8 @@ import {
   useUI,
   modes,
 } from "./client";
+import { inference, release } from "./local";
+import { Phrases, Graph, CloudTasks, Trace } from "./tools";
 import { useVoice } from "./audio";
 import Orb from "./orb";
 const client = new QueryClient();
@@ -120,6 +122,9 @@ const defaults = {
   style: "Brief",
   level: "Beginner",
   hands: false,
+  local: false,
+  whisper: false,
+  profile: "",
 };
 function Lang({
   value,
@@ -196,7 +201,32 @@ function Workspace() {
     source = translate && prefs.input === "auto" ? "hi" : prefs.input,
     input = translate && turn ? prefs.output : source,
     output = translate && turn ? source : prefs.output;
-  const voice = useVoice(input, !!h?.speech, write, warn);
+  const [progress, report] = useState(""),
+    [semantic, indexDense] = useState(false),
+    [feedback, rated] = useState<string[]>([]);
+  const voice = useVoice(
+    input,
+    !!h?.speech,
+    write,
+    warn,
+    prefs.whisper,
+    h?.voices || [],
+    report,
+  );
+  const [inbox, fillInbox] = useState<Row[]>([]);
+  const identity = useRef(signed);
+  identity.current = signed;
+  async function reminders() {
+    const records = await call("/items/task");
+    if (identity.current === signed) fillInbox(records);
+  }
+  useEffect(() => {
+    if (page !== "Tasks" || !h) return;
+    const refresh = () => reminders().catch(fail);
+    refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => clearInterval(timer);
+  }, [page, h, signed]);
   const status = busy ? "Thinking" : voice.state;
   const set = (p: Partial<typeof prefs>) => setPrefs((x) => ({ ...x, ...p }));
   const fail = (e: unknown) =>
@@ -230,6 +260,7 @@ function Workspace() {
         abort.current = null;
         show([]);
         read([]);
+        fillInbox([]);
         store([]);
         graph([]);
         pick("");
@@ -287,6 +318,7 @@ function Workspace() {
     write("");
     change(p);
     flip(false);
+    setText("");
     pick("");
   }
   function swap() {
@@ -319,6 +351,73 @@ function Workspace() {
         custom ||
         (translate ? mode : home || page === "Assistant" ? "Auto" : page);
       if (
+        prefs.local &&
+        [
+          "Auto",
+          "Study",
+          "Translate",
+          "Summary",
+          "Lecture",
+          "Meeting",
+          "Transliterate",
+          "Rewrite",
+        ].includes(action)
+      ) {
+        const start = performance.now();
+        const instructions: Record<string, string> = {
+          Study: "Teach with an example.",
+          Translate:
+            "Translate only the latest message from " + langs[input] + ".",
+          Summary: "Summarize the conversation.",
+          Lecture: "Make study notes and flashcards.",
+          Meeting: "List decisions and tasks.",
+          Rewrite: "Correct the grammar.",
+          Transliterate: "Transliterate without translating.",
+        };
+        const history =
+          action === "Translate"
+            ? []
+            : prior.slice(-2).flatMap((m) => [
+                { role: "user", content: m.question.slice(0, 500) },
+                { role: "assistant", content: m.answer.slice(0, 600) },
+              ]);
+        if (q.length > 5000)
+          throw Error(
+            "Use a shorter prompt for the device model (5,000 characters).",
+          );
+        msg.agent = "On device";
+        const answer = await inference(
+          {
+            type: "chat",
+            messages: [
+              {
+                role: "system",
+                content:
+                  (instructions[action] || "Answer helpfully.") +
+                  " Respond in " +
+                  langs[output] +
+                  ". " +
+                  prefs.style,
+              },
+              ...history,
+              { role: "user", content: q },
+            ],
+          },
+          a.signal,
+          report,
+          (delta) => {
+            msg = { ...msg, answer: msg.answer + delta };
+            show([...prior, msg]);
+          },
+        );
+        msg = {
+          ...msg,
+          answer,
+          done: true,
+          ms: Math.round(performance.now() - start),
+        };
+        show([...prior, msg]);
+      } else if (
         !h?.generation &&
         (h || isError || !navigator.onLine) &&
         ["Auto", "Study", "Translate"].includes(action)
@@ -348,6 +447,7 @@ function Workspace() {
             text: q,
             mode: action,
             language: langs[output],
+            source: langs[input],
             room: dest,
             document: doc,
             style: prefs.style + " • " + prefs.level,
@@ -404,14 +504,19 @@ function Workspace() {
       warn("");
       if (
         !confirm(
-          "Index extracted text on the server? Relevant passages may be sent to the configured model.",
+          semantic
+            ? "Send all extracted text to Gemini for semantic indexing and store the vectors on the server?"
+            : "Index text on the server? Relevant passages may be sent to the configured model.",
         )
       )
         return;
       const form = new FormData();
       form.append("file", f);
       working(true);
-      const r = await call("/documents/upload", form);
+      const r = await call(
+        "/documents/upload" + (semantic ? "?semantic=true" : ""),
+        form,
+      );
       nav("Documents");
       pick(r.id);
       store(await call("/documents"));
@@ -475,7 +580,14 @@ function Workspace() {
   );
   const compose = (
     <div className="composer">
-      {(h?.generation === false || isError) && (
+      {progress && <small role="status">{progress}</small>}
+      {prefs.local && !docs && !["Government", "Research"].includes(page) && (
+        <small>Device model · Qwen 0.5B · replies stay in this view</small>
+      )}
+      {prefs.local && (docs || ["Government", "Research"].includes(page)) && (
+        <small>This tool uses the server, including for AI responses.</small>
+      )}
+      {!prefs.local && (h?.generation === false || isError) && (
         <small role="status">
           {home ||
           page === "Assistant" ||
@@ -546,13 +658,10 @@ function Workspace() {
         </button>
         {voice.state === "Speaking" && (
           <>
-            <button aria-label="Pause" onClick={() => speechSynthesis.pause()}>
+            <button aria-label="Pause" onClick={voice.pause}>
               <Pause />
             </button>
-            <button
-              aria-label="Resume"
-              onClick={() => speechSynthesis.resume()}
-            >
+            <button aria-label="Resume" onClick={voice.resume}>
               <Play />
             </button>
             <button aria-label="Stop" onClick={voice.stop}>
@@ -636,7 +745,10 @@ function Workspace() {
                 className="outline"
                 onClick={() => nav(home ? "Assistant" : "Account")}
               >
-                {home ? "Open app" : signed ? "Profile" : "Guest"}
+                {home
+                  ? "Open app"
+                  : prefs.profile.slice(0, 14) ||
+                    (signed ? "Profile" : "Guest")}
                 <ArrowUpRight size={17} />
               </button>
               <button aria-label="Menu" onClick={() => toggle(!menu)}>
@@ -831,6 +943,7 @@ function Workspace() {
                 <>
                   {translate && (
                     <>
+                      <Phrases play={play} />
                       <div className="split">
                         {[source, prefs.output].map((l, i) => (
                           <article
@@ -906,9 +1019,21 @@ function Workspace() {
                           </button>
                         </div>
                       ))}
+                      {h?.hosted && !h?.dense && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={semantic}
+                            onChange={(e) => indexDense(e.target.checked)}
+                          />{" "}
+                          Use Gemini embeddings for new files · up to 12
+                          passages
+                        </label>
+                      )}
                       {edges.length > 0 && (
                         <details>
                           <summary>Concept links · shared passages</summary>
+                          <Graph edges={edges} write={write} />
                           <div className="row wrap">
                             {edges.map(({ a, b, weight }, i) => (
                               <button
@@ -1015,10 +1140,32 @@ function Workspace() {
                               Visit source ↗
                             </a>
                           )}
-                          <blockquote dir="auto">{s.text}</blockquote>
+                          <blockquote dir="auto">
+                            {s.text
+                              .split(/(\s+)/)
+                              .map((part: string, i: number) =>
+                                part.length > 2 &&
+                                x.question
+                                  .toLocaleLowerCase()
+                                  .includes(part.toLocaleLowerCase()) ? (
+                                  <mark key={i}>{part}</mark>
+                                ) : (
+                                  part
+                                ),
+                              )}
+                          </blockquote>
+                          {typeof s.cosine === "number" && (
+                            <small>
+                              Cosine similarity {s.cosine.toFixed(3)}
+                            </small>
+                          )}
                         </details>
                       ))}
-                      <small>{x.verification}</small>
+                      <small>
+                        {x.cache ? "Cached translation · " : ""}
+                        {x.verification}
+                      </small>
+                      {x.trace && <small>{x.trace.join(" → ")}</small>}
                       <div className="row wrap">
                         <button
                           onClick={() =>
@@ -1041,6 +1188,48 @@ function Workspace() {
                           <Copy size={16} />
                           Copy
                         </button>
+                        {x.answer &&
+                          x.answer.length <= 1500 &&
+                          h?.voices?.includes(
+                            Object.keys(langs).find(
+                              (k) => langs[k] === x.language,
+                            ),
+                          ) && (
+                            <button
+                              onClick={() =>
+                                voice.render(
+                                  x.answer,
+                                  Object.keys(langs).find(
+                                    (k) => langs[k] === x.language,
+                                  )!,
+                                  prefs.rate,
+                                  prefs.pitch,
+                                  true,
+                                )
+                              }
+                            >
+                              Download WAV
+                            </button>
+                          )}
+                        {x.id &&
+                          (feedback.includes(x.id) ? (
+                            <small>Feedback saved</small>
+                          ) : (
+                            ["Helpful", "Needs work"].map((label) => (
+                              <button
+                                key={label}
+                                onClick={() =>
+                                  call("/items/feedback", {
+                                    text: x.id + " " + label,
+                                  })
+                                    .then(() => rated((old) => [...old, x.id]))
+                                    .catch(fail)
+                                }
+                              >
+                                {label}
+                              </button>
+                            ))
+                          ))}
                         <button onClick={() => write(x.question)}>Edit</button>
                         <button
                           disabled={busy}
@@ -1052,6 +1241,24 @@ function Workspace() {
                       </div>
                     </article>
                   ))}
+                  {messages.length > 1 && !translate && !docs && (
+                    <div className="row wrap">
+                      <button
+                        onClick={() =>
+                          send(
+                            "Summarize the last three turns with key points and next steps.",
+                            "Summary",
+                          )
+                        }
+                        disabled={busy}
+                      >
+                        Summarize recent turns
+                      </button>
+                      <button onClick={() => download(messages)}>
+                        Export conversation
+                      </button>
+                    </div>
+                  )}
                   <div ref={bottom} />
                   {compose}
                 </>
@@ -1059,8 +1266,8 @@ function Workspace() {
               {page === "Tasks" && (
                 <>
                   <p>
-                    Saved on this device. Due dates are checked when you view
-                    the list. No background notifications.
+                    Tasks and notes stay on this device. Use the reminder inbox
+                    below for server scheduling.
                   </p>
                   <div className="row wrap">
                     <input
@@ -1120,6 +1327,9 @@ function Workspace() {
                   ))}
                 </>
               )}
+              {page === "Tasks" && h && (
+                <CloudTasks rows={inbox} load={reminders} fail={fail} />
+              )}
               {page === "Memory" && (
                 <>
                   <p>
@@ -1152,6 +1362,25 @@ function Workspace() {
                   {reading.map((x) => (
                     <div className="row item" key={x.id}>
                       {x.text}
+                      <button
+                        onClick={async () => {
+                          const value = prompt(
+                            "Edit preference",
+                            x.text,
+                          )?.trim();
+                          if (value)
+                            try {
+                              await call("/items/memory/" + x.id, {
+                                text: value,
+                              });
+                              read(await call("/items/memory"));
+                            } catch (e) {
+                              fail(e);
+                            }
+                        }}
+                      >
+                        Edit preference
+                      </button>
                       <button
                         aria-label="Delete preference"
                         onClick={() => remove(x.id)}
@@ -1242,6 +1471,7 @@ function Workspace() {
                   <button className="outline" onClick={() => download(reading)}>
                     Export timings
                   </button>
+                  <Trace rows={reading} />
                 </>
               )}
               {page === "Settings" && (
@@ -1276,6 +1506,9 @@ function Workspace() {
                         onChange={(e) => set({ voice: e.target.value })}
                       >
                         <option value="">Device default</option>
+                        {h?.voices?.includes(output) && (
+                          <option value="server">Server · eSpeak NG</option>
+                        )}
                         {voice.voices
                           .filter((v) => v.lang.startsWith(output))
                           .map((v) => (
@@ -1317,6 +1550,36 @@ function Workspace() {
                       </select>
                     </label>
                   </div>
+                  <section className="extras">
+                    <h3>Device models</h3>
+                    <p>
+                      Experimental. The first run downloads weights from Hugging
+                      Face and can use hundreds of MB of storage. Large models
+                      can be slow. Documents and research always use the server.
+                    </p>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={prefs.local}
+                        onChange={(e) => {
+                          if (!e.target.checked) release();
+                          set({ local: e.target.checked });
+                        }}
+                      />{" "}
+                      Use Qwen 0.5B on this device for chat and translation
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={prefs.whisper}
+                        onChange={(e) => {
+                          if (!e.target.checked) release();
+                          set({ whisper: e.target.checked });
+                        }}
+                      />{" "}
+                      Transcribe recordings locally with Whisper Tiny
+                    </label>
+                  </section>
                   <h3>Language support</h3>
                   <p>
                     Targets only. Device voice discovery does not verify
@@ -1348,7 +1611,9 @@ function Workspace() {
                                 x.lang.startsWith(k + "-"),
                               )
                                 ? "Detected"
-                                : "None"}
+                                : h?.voices?.includes(k)
+                                  ? "Server"
+                                  : "None"}
                             </td>
                           </tr>
                         ))}
@@ -1362,6 +1627,14 @@ function Workspace() {
                     {signed ||
                       "Guest • keep this browser profile to retain access. Guest data is separate from your account."}
                   </p>
+                  <label>
+                    Display name on this device{" "}
+                    <input
+                      value={prefs.profile}
+                      maxLength={50}
+                      onChange={(e) => set({ profile: e.target.value })}
+                    />
+                  </label>
                   {auth ? (
                     signed ? (
                       <button onClick={() => auth?.auth.signOut()}>
@@ -1445,10 +1718,12 @@ function Workspace() {
                         )
                           try {
                             await call("/data", undefined, undefined, "DELETE");
+                            fillInbox([]);
                             store([]);
                             graph([]);
                             setText("");
                             sessionStorage.removeItem("consent");
+                            release();
                             if (!signed) localStorage.removeItem("guest");
                             tasks([]);
                             setPrefs(defaults);

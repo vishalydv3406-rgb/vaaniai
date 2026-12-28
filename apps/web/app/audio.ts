@@ -1,10 +1,14 @@
 import { useRef, useState, useEffect } from "react";
+import { localSpeech } from "./local";
 import { call } from "./client";
 export function useVoice(
   lang: string,
   server: boolean,
   transcript: (text: string) => void,
   error: (s: string) => void,
+  local: boolean,
+  available: string[],
+  progress: (s: string) => void,
 ) {
   const level = useRef(0),
     end = useRef<(() => void) | null>(null),
@@ -23,6 +27,90 @@ export function useVoice(
       stop();
     };
   }, []);
+  const player = useRef<HTMLAudioElement | null>(null);
+  function pause() {
+    if (player.current) player.current.pause();
+    else window.speechSynthesis?.pause();
+  }
+  function resume() {
+    if (player.current)
+      player.current.play().catch(() => error("Playback blocked"));
+    else window.speechSynthesis?.resume();
+  }
+  async function render(
+    text: string,
+    language: string,
+    rate: number,
+    pitch: number,
+    save = false,
+    after?: () => void,
+  ) {
+    if (text.length > 1500)
+      return error("Select a reply under 1,500 characters for a WAV.");
+    if (!save) stop();
+    const stamp = generation.current;
+    const controller = new AbortController();
+    if (!save) {
+      set("Preparing speech");
+      end.current = () => controller.abort();
+    }
+    try {
+      const blob = await call(
+        "/voice/synthesize",
+        { text, language, rate, pitch },
+        controller.signal,
+      );
+      if (stamp !== generation.current) return;
+      const url = URL.createObjectURL(blob);
+      if (save) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "vaani-" + language + ".wav";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        return;
+      }
+      const audio = (player.current = new Audio(url));
+      const ctx = new AudioContext();
+      const analyser = ctx.createAnalyser();
+      ctx.createMediaElementSource(audio).connect(analyser);
+      analyser.connect(ctx.destination);
+      const samples = new Float32Array(analyser.fftSize);
+      let frame = 0;
+      function monitor() {
+        analyser.getFloatTimeDomainData(samples);
+        level.current = Math.min(
+          1,
+          Math.sqrt(samples.reduce((t, x) => t + x * x, 0) / samples.length) *
+            7,
+        );
+        frame = requestAnimationFrame(monitor);
+      }
+      end.current = () => {
+        cancelAnimationFrame(frame);
+        audio.onended = null;
+        audio.pause();
+        player.current = null;
+        ctx.close();
+        URL.revokeObjectURL(url);
+      };
+      audio.onended = () => {
+        stop();
+        after?.();
+      };
+      await ctx.resume();
+      await audio.play();
+      if (stamp === generation.current) {
+        set("Speaking");
+        monitor();
+      }
+    } catch (e) {
+      if (stamp === generation.current) {
+        if (!save) stop();
+        error((e as Error).message);
+      }
+    }
+  }
   function stop() {
     generation.current++;
     end.current?.();
@@ -43,6 +131,10 @@ export function useVoice(
     const v =
       voices.find((v) => v.name === voice && v.lang.split("-")[0] === code) ||
       voices.find((v) => v.lang.split("-")[0] === code);
+    if ((!v || voice === "server") && available.includes(code)) {
+      void render(text, code, rate, pitch, false, after);
+      return;
+    }
     if (!v)
       return error(
         "No matching voice installed. Read the text or select another output language.",
@@ -82,7 +174,11 @@ export function useVoice(
     const f = new FormData();
     f.append("file", file, name);
     try {
-      const r = await call("/voice/transcribe?lang=" + lang, f);
+      const controller = new AbortController();
+      end.current = () => controller.abort();
+      const r = local
+        ? { text: await localSpeech(file, lang, controller.signal, progress) }
+        : await call("/voice/transcribe?lang=" + lang, f, controller.signal);
       if (id === generation.current) {
         set("Idle");
         transcript(r.text);
@@ -165,8 +261,8 @@ export function useVoice(
       const Recognition =
         (window as any).SpeechRecognition ||
         (window as any).webkitSpeechRecognition;
-      if (server || !Recognition) {
-        if (!server)
+      if (server || local || !Recognition) {
+        if (!server && !local)
           throw Error(
             "No speech recognizer. Use text or connect a speech provider.",
           );
@@ -225,5 +321,16 @@ export function useVoice(
       );
     }
   }
-  return { state, level, listen, stop, speak, voices, upload };
+  return {
+    state,
+    level,
+    listen,
+    stop,
+    speak,
+    voices,
+    upload,
+    render,
+    pause,
+    resume,
+  };
 }

@@ -1,6 +1,6 @@
 FROM node:24-alpine
 WORKDIR /app
-COPY package*.json ./
+COPY .npmrc package*.json ./
 RUN npm ci
 COPY app app
 COPY public public

@@ -110,6 +110,7 @@ export async function call(
       typeof d === "string" ? d : "Request failed (" + r.status + ")",
     );
   }
+  if (path === "/voice/synthesize") return r.blob();
   return path.endsWith("/stream") ? r.body! : r.json();
 }
 export function download(x: unknown) {

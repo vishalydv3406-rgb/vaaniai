@@ -784,3 +784,39 @@ meter {
     transform: none !important;
   }
 }
+.extras {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+}
+.extras summary {
+  color: var(--cyan);
+  font-weight: 600;
+}
+.extras svg {
+  display: block;
+  max-width: 640px;
+  width: 100%;
+  margin: auto;
+}
+.extras select {
+  margin-block: 14px;
+}
+.extras input {
+  min-width: 0;
+  max-width: 100%;
+}
+.extras .item {
+  justify-content: space-between;
+}
+.extras [role="button"]:focus rect {
+  stroke: var(--text);
+  stroke-width: 3px;
+}
+mark {
+  background: #fdd398;
+  color: #131527;
+  border-radius: 3px;
+}
