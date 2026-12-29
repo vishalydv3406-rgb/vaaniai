@@ -411,10 +411,12 @@ def language_list():
 
 
 @app.post(prefix + "/evaluation/{language}")
-def evaluate_speech(language: Literal["en","hi","ta","te"], u=user):
+def evaluate_speech(language: str, u=user):
     """One explicit synthetic sample. No microphone or user history is used."""
     import wave, io
     from ai.metrics import SAMPLES, normalize, error_rate
+    if language not in SAMPLES or language not in speech.VOICES:
+        raise HTTPException(422, "No synthetic voice sample for this language")
     ref = SAMPLES[language]
     start = time.perf_counter()
     data = synthesize(SpeechRequest(text=ref, language=language), u).body
@@ -428,3 +430,36 @@ def evaluate_speech(language: Literal["en","hi","ta","te"], u=user):
                 duration_s=round(seconds,3), synthesis_ms=round(1000*(mid-start)),
                 transcription_ms=round(1000*(end-mid)), rtf=round((end-mid)/seconds,3),
                 wer=error_rate(a.split(),b.split()), cer=error_rate(a,b))
+
+
+class BoardItem(BaseModel):
+    id: uuid.UUID
+    text: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+    due: str = Field(default="", max_length=22, pattern=r"^(?:\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?)?$")
+    done: bool = False
+
+
+class Board(BaseModel):
+    account: uuid.UUID
+    revision: uuid.UUID | None = None
+    items: list[BoardItem] = Field(max_length=300)
+
+
+@app.get(prefix + "/sync/board")
+def read_board(account: uuid.UUID, u=user):
+    if str(account) != u:
+        raise HTTPException(403, "Sign in to this account to sync")
+    rows = db.rows(u,"board",1)
+    return {"revision":rows[0]["revision"],"items":rows[0]["items"]} if rows else {"revision":None,"items":[]}
+
+
+@app.post(prefix + "/sync/board")
+def write_board(data: Board, u=user):
+    if str(data.account) != u:
+        raise HTTPException(403, "Account changed. Sign in again.")
+    if len(set(x.id for x in data.items)) != len(data.items):
+        raise HTTPException(422,"Duplicate task ID")
+    payload = dict(revision=str(uuid.uuid4()),items=[x.model_dump(mode="json") for x in data.items])
+    if not db.sync_board(u,str(data.revision) if data.revision else None,payload):
+        raise HTTPException(409,"Newer changes exist. Refresh before syncing.")
+    return payload

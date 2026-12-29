@@ -5,9 +5,11 @@ import { download } from "./client";
 export type Task = { id: string; text: string; due: string; done?: boolean };
 export default function TaskBoard({
   items,
+  synced = false,
   save,
 }: {
   items: Task[];
+  synced?: boolean;
   save: (items: Task[]) => void;
 }) {
   const [draft, write] = useState(""),
@@ -46,10 +48,12 @@ export default function TaskBoard({
   }
   return (
     <section className="lab task-board">
-      <p>
-        Tasks and notes stay on this device. Use the reminder inbox below for
-        server scheduling.
-      </p>
+      {!synced && (
+        <p>
+          Tasks and notes stay on this device. Use the reminder inbox below for
+          server scheduling.
+        </p>
+      )}
       <form
         className="row wrap"
         onSubmit={(e) => {
@@ -68,6 +72,7 @@ export default function TaskBoard({
         }}
       >
         <input
+          maxLength={synced ? 1000 : undefined}
           aria-label="Task"
           value={draft}
           placeholder="Add a task or note"

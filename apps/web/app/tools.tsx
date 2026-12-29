@@ -1,6 +1,6 @@
 import { shortestPath } from "./insights";
 import { useState } from "react";
-import { call, download } from "./client";
+import { call, download, langs } from "./client";
 type Row = Record<string, any>;
 export function CloudTasks({
   rows,
@@ -369,11 +369,13 @@ export function Evaluation() {
           disabled={busy}
           onChange={(e) => set(e.target.value)}
         >
-          {["en", "hi", "ta", "te"].map((v, i) => (
-            <option value={v} key={v}>
-              {["English", "Hindi", "Tamil", "Telugu"][i]}
-            </option>
-          ))}
+          {"en hi ta te bn mr gu kn ml pa ur or as ne kok sd"
+            .split(" ")
+            .map((v) => (
+              <option value={v} key={v}>
+                {langs[v]}
+              </option>
+            ))}
         </select>
         <button disabled={busy} className="primary" onClick={measure}>
           {busy ? "Measuring…" : "Run speech test"}

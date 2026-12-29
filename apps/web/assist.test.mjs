@@ -136,3 +136,56 @@ test("Recall boosts questions, includes passages and excludes unrelated copies",
   );
   assert.deepEqual(rankSaved(records, "absent"), []);
 });
+import { describeClip, envelope, identify } from "./app/acoustics.ts";
+import { eligible, closest } from "./app/cache.ts";
+test("Acoustic comparisons reject silence, ties, distant and under-trained labels", () => {
+  const bins = new Float32Array(512).fill(-70);
+  bins[8] = -18;
+  const frame = envelope(bins, 48000);
+  assert.ok(frame.every(Number.isFinite));
+  assert.deepEqual(describeClip([frame]), []);
+  assert.equal(describeClip(Array(32).fill(frame)).length, 24);
+  const group = (label, a, b) => [a, b].map((n) => ({ label, features: [n] }));
+  const samples = [...group("A", 0, 0.02), ...group("B", 1, 1.02)];
+  assert.equal(identify([0.04], samples), "A");
+  assert.equal(identify([0.51], samples), "");
+  assert.equal(identify([5], samples), "");
+  assert.equal(identify([0], samples.slice(0, 3)), "");
+});
+test("Semantic cache filters age and language, excludes translations, rejects weak similarities", () => {
+  const now = Date.now(),
+    row = {
+      language: "Hindi",
+      question: "Q",
+      answer: "A",
+      savedAt: new Date(now).toISOString(),
+    };
+  assert.deepEqual(
+    eligible(
+      [
+        row,
+        { ...row, language: "Tamil" },
+        { ...row, translation: true },
+        { ...row, savedAt: new Date(now - 86400000).toISOString() },
+      ],
+      "Hindi",
+      now,
+    ),
+    [row],
+  );
+  assert.equal(
+    closest([
+      [1, 0],
+      [0, 1],
+    ]),
+    -1,
+  );
+  assert.equal(
+    closest([
+      [1, 0],
+      [0, 1],
+      [1, 0],
+    ]),
+    1,
+  );
+});

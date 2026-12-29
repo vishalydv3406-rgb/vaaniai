@@ -1,3 +1,4 @@
+import { describeClip, envelope } from "./acoustics";
 import { useRef, useState, useEffect } from "react";
 import { localSpeech } from "./local";
 import { call } from "./client";
@@ -10,6 +11,7 @@ export function useVoice(
   preferLive: boolean,
   available: string[],
   progress: (s: string) => void,
+  collect?: (clip: number[]) => void,
 ) {
   const completed = useRef(false),
     level = useRef(0),
@@ -294,11 +296,17 @@ export function useVoice(
         cleanup();
         return;
       }
+      const samples: number[][] = [];
+      const rate = ctx.sampleRate;
+      collect?.([]);
       const node = ctx.createAnalyser();
+      node.smoothingTimeConstant = 0;
       node.fftSize = 1024;
       ctx.createMediaStreamSource(media).connect(node);
       const bytes = new Float32Array(node.fftSize),
         start = performance.now();
+      const bins = new Float32Array(node.frequencyBinCount);
+      let sampled = 0;
       let last = 0;
       function meter() {
         node.getFloatTimeDomainData(bytes);
@@ -307,7 +315,14 @@ export function useVoice(
         );
         level.current = Math.min(1, rms * 8);
         const now = performance.now();
-        if (rms > 0.026) last = now;
+        if (rms > 0.026) {
+          last = now;
+          if (collect && now - sampled >= 25 && samples.length < 500) {
+            sampled = now;
+            node.getFloatFrequencyData(bins);
+            samples.push(envelope(bins, rate));
+          }
+        }
         if (
           (last && now - last > 850) ||
           now - start > 60000 ||
@@ -356,6 +371,7 @@ export function useVoice(
           } catch {}
         }
         const current = id === generation.current;
+        if (current && collect) collect(describeClip(samples));
         const fallback =
           current && useRecording && rec && rec.state !== "inactive" && last;
         if (rec && rec.state !== "inactive") {

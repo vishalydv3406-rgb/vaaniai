@@ -1,5 +1,12 @@
 # VaaniAI website checks · 28 December 2026
 
+## 29 December speech and sync checks
+
+- Browser checks cover partial and final captions with simulated recognition and the real phrasebook, voice matching controls and cancellation. Browser speech processing and arbitrary Translator packs need separate device tests.
+- A local two-context test used an isolated SQLite API and a fixture identity. Offline edits synchronized on reconnection and a remote completion returned to the first client. API tests cover stale revisions, guest rejection and account isolation. Production Supabase sign-in and multi-device concurrency still need live evaluation.
+- Quantized Xenova/paraphrase-multilingual-MiniLM-L12-v2 ran in a Chromium worker with model files served from a local fixture. A station question matched an English paraphrase at 0.881 and a Hindi equivalent at 0.993. An unrelated cooking question scored −0.043. These are three checks, not accuracy estimates. Model host accessibility depends on network policy.
+- [Local synthetic speech samples](local-speech.md) cover 16 synthesis languages and 14 explicit Whisper Tiny language codes. Separate the results from the older hosted samples below.
+
 ## 29 December additions
 
 The Node suite checks sentence ranges in Hindi, one-hop graph expansion and local relevance ordering. The browser suite now combines two manually labelled speakers, opens lecture chapter summaries, searches with related terms, and recalls a saved source by a word in the passage after going offline. A separate Chromium WebGL 2 check compiled and linked both shaders and rendered the 1,456 points to a nonempty buffer. The regular browser suite requests reduced motion and exercises the SVG fallback.
@@ -34,7 +41,7 @@ Use Node 24 to run `node --test assist.test.mjs` from `apps/web`. The tests exer
 
 | Original brief | Remaining work |
 |---|---|
-| Language and voice | Evaluate all 23 languages with speakers, including mixed-language recognition. Script hints and romanized keywords can be ambiguous. The turn-based speech interface has a WebGL sphere with an SVG fallback. Meeting speaker labels require manual input. Neural streaming playback, speaker separation and simultaneous translation remain open. |
+| Language and voice | Evaluate all 23 languages with speakers, including mixed-language recognition. Script hints and romanized keywords can be ambiguous. The turn-based speech interface has a WebGL sphere with an SVG fallback. Meeting speaker labels require manual input. Neural streaming playback, overlapping speaker separation and live audio dubbing remain open. |
 | Retrieval | Side-by-side excerpts, graph paths, optional one-hop search expansion and keyword overlap help review evidence. General cross-language retrieval still needs broader evaluation, learned reranking and claim-level verification. |
-| Agents and memory | Routing, approved preferences, recent context and local keyword ranking of saved replies exist. Adaptive memory ranking, semantic cache invalidation, offline change synchronization and full agent success metrics remain open. |
+| Agents and memory | Routing, approved preferences, recent context and local keyword ranking of saved replies exist. Adaptive memory ranking, server semantic caching, offline change synchronization beyond tasks and full agent success metrics remain open. |
 | Accounts and platform | Google OAuth configuration, identity deletion, normalized vector storage, distributed queues, provider cost tracking and production load testing are outstanding. |

@@ -1,3 +1,4 @@
+import { VoiceMatch } from "./voice-match";
 import { useState, useMemo } from "react";
 import { download } from "./client";
 import { rankSaved } from "./insights";
@@ -8,11 +9,17 @@ export function SessionNotes({
   write,
   meeting,
   disabled,
+  active,
+  toggle,
+  clip,
 }: {
   draft: string;
   write: (s: string) => void;
   meeting: boolean;
   disabled: boolean;
+  active: boolean;
+  toggle: (v: boolean) => void;
+  clip: number[];
 }) {
   const [entries, save] = useState<Turn[]>([]);
   const [speaker, name] = useState("");
@@ -29,6 +36,9 @@ export function SessionNotes({
         then label it yourself. Adding a part clears Message for the next
         recording. Export before leaving this page.
       </p>
+      {meeting && (
+        <VoiceMatch active={active} toggle={toggle} clip={clip} apply={name} />
+      )}
       <div className="row wrap">
         <input
           aria-label={meeting ? "Speaker name" : "Section title"}

@@ -18,6 +18,11 @@ import pytest
 
 c = TestClient(app)
 
+@pytest.fixture(autouse=True)
+def isolated_rate_window():
+    from apps.api.main import windows
+    windows.clear()
+
 
 def account():
     return {"Authorization": "Bearer " + c.post(prefix + "/auth/guest").json()["token"]}
@@ -299,3 +304,43 @@ def test_language_hints():
     assert "native scripts" in transcription_hint("auto")
     with pytest.raises(HTTPException):
         transcription_hint("zz")
+
+
+def test_account_board_two_clients_and_conflict():
+    import uuid
+    from apps.api.main import identify
+    owner, other = str(uuid.uuid4()), str(uuid.uuid4())
+    path = prefix + "/sync/board"
+    assert c.get(path,params={"account":owner},headers=account()).status_code==403
+    app.dependency_overrides[identify] = lambda: owner
+    try:
+        second = TestClient(app)
+        def read(client):
+            return client.get(path,params={"account":owner}).json()
+        first = read(c)
+        assert first == read(second) == {"items":[],"revision":None}
+        entry=dict(id=str(uuid.uuid4()),text="Revise queues",due="",done=False)
+        change=dict(account=owner,revision=None,items=[entry])
+        response=c.post(path,json=change)
+        assert response.status_code==200
+        assert second.post(path,json=change).status_code==409
+        snapshot=read(second)
+        assert snapshot["items"]==[entry]
+        snapshot["items"][0]["done"]=True
+        assert second.post(path,json=dict(account=owner,**snapshot)).status_code==200
+        assert c.post(path,json=dict(account=owner,**snapshot)).status_code==409
+        assert read(c)["items"][0]["done"]
+        assert c.post(path,json=dict(change,account=other)).status_code==403
+        app.dependency_overrides[identify]=lambda: other
+        assert c.get(path,params={"account":owner}).status_code==403
+        assert c.get(path,params={"account":other}).json()["items"]==[]
+    finally:
+        app.dependency_overrides.pop(identify,None)
+
+
+def test_speech_evaluation_catalogue():
+    from ai.metrics import SAMPLES, error_rate
+    from ai.speech import VOICES
+    assert len(SAMPLES)==16 and set(VOICES)==set(SAMPLES)
+    assert all(error_rate(text,text)==0 for text in SAMPLES.values())
+    assert c.post(prefix+"/evaluation/invalid",headers=account()).status_code==422

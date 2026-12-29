@@ -119,6 +119,42 @@ try {
     await fits();
     await button("Translate").click();
     await button("Swap speakers").click();
+    await p.evaluate(() => {
+      window.SpeechRecognition = class {
+        start() {
+          window.captionTest = this;
+        }
+        abort() {
+          window.captionTest = null;
+        }
+      };
+      Object.defineProperty(window, "Translator", {
+        configurable: true,
+        value: undefined,
+      });
+    });
+    await button("Live translated captions").click();
+    await button("Start captions").click();
+    await p.waitForFunction(() => !!window.captionTest);
+    for (const final of [false, true]) {
+      await p.evaluate(
+        (final) =>
+          window.captionTest.onresult({
+            resultIndex: 0,
+            results: [
+              Object.assign([{ transcript: "Turn left." }], { isFinal: final }),
+            ],
+          }),
+        final,
+      );
+      const panel = p.getByRole("dialog", { name: "Live translated captions" });
+      await panel
+        .getByText(final ? "Final" : "Partial", { exact: true })
+        .waitFor();
+      await panel.getByText("बाएँ मुड़िए।").waitFor();
+    }
+    await button("Stop captions").click();
+    await button("Close captions").click();
     await p.getByText("Offline travel phrasebook").click();
     await p.getByLabel("Phrasebook language").selectOption("ta");
     await p
@@ -175,6 +211,12 @@ try {
     await p.getByText(/Sentences 5–5/).waitFor();
     await visit("Meeting");
     await p.getByText(/Speaker notes · 0/).click();
+    await p.getByText("Experimental speaker and dialect matching").click();
+    await button("Enable session matching").click();
+    await p.getByLabel("Enrol dialect").selectOption("Bhojpuri");
+    assert(await button("Label last clip").isDisabled());
+    await button("Clear voice examples").click();
+    await p.getByText("Experimental speaker and dialect matching").click();
     for (const [name, line] of [
       ["Mira", "Plan Friday."],
       ["Sam", "Agreed."],

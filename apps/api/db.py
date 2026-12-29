@@ -138,3 +138,35 @@ def edit(owner, kind, uid, data):
         return bool(c.execute(records.update().where(
             records.c.owner == owner, records.c.kind == kind, records.c.id == uid
         ).values(data=data)).rowcount)
+
+
+def sync_board(owner, revision, payload):
+    """One board per account. Atomically reject writes against stale revisions."""
+    from sqlalchemy.exc import IntegrityError
+    import httpx
+    uid = str(uuid.uuid5(uuid.NAMESPACE_URL, "vaaniai:board:" + owner))
+    record = dict(id=uid, owner=owner, kind="board", created=time.time(), data=payload)
+    if gateway:
+        if revision:
+            return bool(rest(owner, "PATCH", {
+                "owner": "eq."+owner, "kind":"eq.board", "id":"eq."+uid,
+                "data->>revision":"eq."+revision, "select":"id",
+            }, {"data":payload}))
+        try:
+            rest(owner, "POST", body=record)
+            return True
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 409:
+                return False
+            raise
+    try:
+        with tx(owner) as conn:
+            if not revision:
+                conn.execute(records.insert().values(**record))
+                return True
+            return bool(conn.execute(records.update().where(
+                records.c.id==uid, records.c.owner==owner, records.c.kind=="board",
+                records.c.data["revision"].as_string()==revision
+            ).values(data=payload)).rowcount)
+    except IntegrityError:
+        return False

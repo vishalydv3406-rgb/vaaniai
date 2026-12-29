@@ -6,6 +6,14 @@
 
 ![VaaniAI desktop in Chromium](docs/desktop.jpg)
 
+## New voice, translation and sync controls
+
+1. **Meeting → Speaker notes → Experimental speaker and dialect matching**. With consent, enable matching and record one speaker at a time using the main microphone. Enrol two or more examples per label for at least two speakers or varieties. Use multiple voices per variety. A new clip gets an automatic nearest-example suggestion or stays unassigned. Confirm the alias before adding a part. Clear examples or leave Meeting to discard the in-memory features. Speech transcription itself may use a provider. The experimental similarity measure uses log spectral bands and cepstral statistics. It can confuse voice, device, wording and dialect. It does not verify identity, handle overlapping speakers or provide a population-trained dialect classifier.
+2. **Translate → Live translated captions**. Choose two languages, disable local Whisper for this browser-only mode, and start captions with consent. Recognition can use the browser’s remote service. Partial and final phrases are translated on the device with the browser Translator API when supported. Without a model pack, only the ten travel phrases in the four phrasebook languages work. Export the text before leaving. There is no simultaneous audio dubbing.
+3. **Assistant → Semantic cache** appears after saving a reply offline. Compare a draft of up to 450 characters against up to 20 recent non-translation saves in the current guest or account scope and output language. At most the first 450 characters of each question are embedded. A local multilingual MiniLM model compares normalized vectors at a minimum cosine similarity of 0.78. The model download is about 130 MB plus runtime files. The cache expires after 24 hours. Review each suggestion before copying it. No automatic answer substitution. Delete saved copies in History. Pre-upgrade saves lack a scope and need saving again. Plain-text offline saves are still readable on the device across sign-outs.
+4. **Tasks → Sync account tasks across devices** requires signing in on both devices. This optional board is separate from device tasks and the server reminder inbox. Import local tasks explicitly. The board holds up to 300 items, uses local wall-clock times, and syncs on edits, reconnect, focus and every 30 seconds while open. Edits to a previously loaded board can queue offline. Conflicting versions require a choice, with a backup option. The local account copy remains after sign-out. Avoid shared devices. Existing Supabase databases need the record update permission from migration 003. No new database table is needed.
+5. **Analytics → Speech evaluation** now offers 16 synthetic language samples. Each manual run uses the configured transcription provider. See the separate [local Whisper Tiny benchmark](docs/local-speech.md) for results and limitations.
+
 ## Voice and study tools
 
 - **Meeting → Speaker notes** and **Lecture → Lecture sections** collect one reviewed draft per part. Record with permission. Add a speaker name or section title manually. Filter parts, combine them into Message, or download JSON before leaving. Parts exist in this view only. These two pages pause hands-free sending so each recording can be checked.
@@ -184,7 +192,7 @@ Run the load script with the API running. In another terminal run `npm --prefix 
 
 ## Release scope
 
-This is a working demonstration. Remaining engineering work includes Google OAuth provider setup, account-identity deletion, offline change synchronization, speaker diarization, neural speech streaming, semantic answer caching, normalized pgvector storage, cross-encoder reranking, graph-assisted reasoning, distributed job queues, full token/cost telemetry, larger speech benchmarks and production load testing. Do not treat the 23 language options as verified parity.
+This is a working demonstration. Remaining engineering work includes Google OAuth provider setup, account-identity deletion, offline synchronization beyond tasks, overlapping-speaker diarization, neural speech streaming, server-side semantic answer caching, normalized pgvector storage, cross-encoder reranking, graph-assisted reasoning, distributed job queues, full token/cost telemetry, larger speech benchmarks and production load testing. Do not treat the 23 language options as verified parity.
 
 ## Next steps
 

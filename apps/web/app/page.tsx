@@ -6,6 +6,9 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { Correction, Workbench } from "./workbench";
+import { SyncedBoard, boardKey } from "./sync";
+import { Captions } from "./captions";
+import { Semantic } from "./semantic";
 import TaskBoard, { type Task } from "./task-board";
 import {
   DraftTools,
@@ -176,6 +179,8 @@ function Workspace() {
     [text, setText] = useState(""),
     [email, mail] = useState(""),
     [signed, login] = useState(""),
+    [account, setAccount] = useState(""),
+    [syncBoard, syncMode] = useState(false),
     [mode, select] = useState("Translate"),
     [edges, graph] = useState<Row[]>([]),
     [todo, tasks] = useState<Task[]>([]),
@@ -209,6 +214,8 @@ function Workspace() {
     input = translate && turn ? prefs.output : source,
     output = translate && turn ? source : prefs.output;
   const [storageIssue, storageWarning] = useState(false);
+  const [guestScope, setGuestScope] = useState("");
+  const cacheScope = account || guestScope;
   const [saved, saveOffline] = useState<Row[]>([]);
   function keep(rows: Row[]) {
     try {
@@ -221,6 +228,12 @@ function Workspace() {
   const [progress, report] = useState(""),
     [semantic, indexDense] = useState(false),
     [feedback, rated] = useState<string[]>([]);
+  const [matching, enableMatch] = useState(false),
+    [clip, saveClip] = useState<number[]>([]);
+  useEffect(() => {
+    enableMatch(false);
+    saveClip([]);
+  }, [room, page, signed]);
   const voice = useVoice(
     input,
     !!h?.speech,
@@ -230,6 +243,7 @@ function Workspace() {
     prefs.liveMic,
     h?.voices || [],
     report,
+    page === "Meeting" && matching ? saveClip : undefined,
   );
   const [inbox, fillInbox] = useState<Row[]>([]);
   const identity = useRef(signed);
@@ -261,6 +275,11 @@ function Workspace() {
   };
   useEffect(() => {
     try {
+      const scope = localStorage.getItem("cache-scope") || crypto.randomUUID();
+      setGuestScope(scope);
+      try {
+        localStorage.setItem("cache-scope", scope);
+      } catch {}
       const stored = JSON.parse(localStorage.getItem("settings") || "{}");
       setPrefs({
         ...defaults,
@@ -328,10 +347,12 @@ function Workspace() {
         write("");
         setText("");
       }
+      setAccount(s?.user.id || "");
+      if (!s || s.user.id !== account) syncMode(false);
       login(s?.user.email || "");
     });
     return () => data.subscription.unsubscribe();
-  }, [h, signed]);
+  }, [h, signed, account]);
   useEffect(() => {
     let active = true;
     if (!h) return;
@@ -1169,6 +1190,10 @@ function Workspace() {
                     )
                   ) {
                     clearGuest();
+                    setGuestScope(crypto.randomUUID());
+                    try {
+                      localStorage.removeItem("cache-scope");
+                    } catch {}
                     location.reload();
                   }
                 }}
@@ -1260,6 +1285,14 @@ function Workspace() {
                 {translate && (
                   <>
                     <Phrases play={play} />
+                    {!prefs.textOnly && mode === "Translate" && (
+                      <Captions
+                        key={input + output + room}
+                        disabled={status !== "Idle" || prefs.whisper}
+                        input={input}
+                        output={output}
+                      />
+                    )}
                     {!busy && <TranscriptTools rows={messages} />}
                     {saved.some((x) => x.translation) && (
                       <details className="extras">
@@ -1505,11 +1538,26 @@ function Workspace() {
                   </>
                 )}
                 {page === "Assistant" && saved.length > 0 && (
-                  <Recall items={saved} draft={draft} write={write} />
+                  <>
+                    <Recall items={saved} draft={draft} write={write} />
+                    <Semantic
+                      key={cacheScope}
+                      scope={cacheScope}
+                      saved={saved}
+                      query={draft}
+                      language={langs[output]}
+                    />
+                  </>
                 )}
                 {["Lecture", "Meeting"].includes(page) && (
                   <SessionNotes
-                    key={"session-" + page + room}
+                    key={"session-" + page + room + signed}
+                    active={matching}
+                    toggle={(v) => {
+                      enableMatch(v);
+                      saveClip([]);
+                    }}
+                    clip={clip}
                     draft={draft}
                     write={write}
                     meeting={page === "Meeting"}
@@ -1724,6 +1772,7 @@ function Workspace() {
                                   sources: x.sources || [],
                                   translation:
                                     translate && x.mode === "Translate",
+                                  scope: cacheScope,
                                   savedAt: new Date().toISOString(),
                                   id: crypto.randomUUID(),
                                 },
@@ -1802,7 +1851,29 @@ function Workspace() {
                 {compose}
               </>
             )}
-            {page === "Tasks" && <TaskBoard items={todo} save={tasks} />}
+            {page === "Tasks" && (
+              <>
+                {account ? (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={syncBoard}
+                      onChange={(e) => syncMode(e.target.checked)}
+                    />{" "}
+                    Sync account tasks across devices
+                  </label>
+                ) : (
+                  <small>
+                    Sign in to sync an account task board across devices.
+                  </small>
+                )}
+                {account && syncBoard ? (
+                  <SyncedBoard key={account} account={account} device={todo} />
+                ) : (
+                  <TaskBoard items={todo} save={tasks} />
+                )}
+              </>
+            )}
             {page === "Tasks" && h && (
               <CloudTasks rows={inbox} load={reminders} fail={fail} />
             )}
@@ -2322,6 +2393,8 @@ function Workspace() {
                           setText("");
                           try {
                             sessionStorage.removeItem("consent");
+                            if (account)
+                              localStorage.removeItem(boardKey(account));
                           } catch {}
                           release();
                           if (!signed) clearGuest();

@@ -12,16 +12,25 @@ self.onmessage = async ({ data }) => {
       postMessage({ ready: true });
       return;
     }
+    const semantic = data.type === "similarity";
     const speech = data.type === "speech";
     if (current !== data.type) {
       if (pipe) await pipe.dispose();
       pipe = current = null;
       pipe = await pipeline(
-        speech ? "automatic-speech-recognition" : "text-generation",
-        speech ? "Xenova/whisper-tiny" : "onnx-community/Qwen2.5-0.5B-Instruct",
+        semantic
+          ? "feature-extraction"
+          : speech
+            ? "automatic-speech-recognition"
+            : "text-generation",
+        semantic
+          ? "Xenova/paraphrase-multilingual-MiniLM-L12-v2"
+          : speech
+            ? "Xenova/whisper-tiny"
+            : "onnx-community/Qwen2.5-0.5B-Instruct",
         {
           device: "wasm",
-          dtype: speech ? "q8" : "q4",
+          dtype: speech || semantic ? "q8" : "q4",
           progress_callback: (p) => {
             if (p.status === "progress")
               postMessage({ progress: Math.round(p.progress), file: p.file });
@@ -30,7 +39,15 @@ self.onmessage = async ({ data }) => {
       );
       current = data.type;
     }
-    if (speech) {
+    if (semantic) {
+      const vectors = [];
+      for (const text of data.texts) {
+        const result = await pipe(text, { pooling: "mean", normalize: true });
+        vectors.push(Array.from(result.data));
+        result.dispose?.();
+      }
+      postMessage({ output: JSON.stringify(vectors) });
+    } else if (speech) {
       const options = {
         chunk_length_s: 25,
         stride_length_s: 4,

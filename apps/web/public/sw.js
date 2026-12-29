@@ -1,4 +1,4 @@
-const version = "vaani-shell-10";
+const version = "vaani-shell-11";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {
