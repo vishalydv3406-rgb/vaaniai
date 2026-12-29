@@ -410,7 +410,7 @@ export default function Landing({
                   }
                   onClick={working ? stop : listen}
                 >
-                  <Orb level={level} state={state} />
+                  <Orb error={!!error} level={level} state={state} />
                 </button>
                 <span className="sticker hi" lang="hi">
                   नमस्ते!

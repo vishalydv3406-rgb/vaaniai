@@ -1,3 +1,4 @@
+import { Sphere } from "./sphere";
 import { useEffect, useRef } from "react";
 
 export function Spark({ className = "" }: { className?: string }) {
@@ -14,8 +15,10 @@ export function Spark({ className = "" }: { className?: string }) {
 export default function Orb({
   state,
   level,
+  error = false,
 }: {
   state: string;
+  error?: boolean;
   level: React.RefObject<number>;
 }) {
   const bars = useRef<SVGGElement>(null);
@@ -65,7 +68,8 @@ export default function Orb({
       strokeLinejoin="round"
     >
       <circle cx="206" cy="153" r="112" fill="#000" />
-      <circle cx="200" cy="145" r="112" fill="#ffe17c" />
+      <circle cx="200" cy="145" r="112" fill={error ? "#ffbc2e" : "#ffe17c"} />
+      <Sphere state={state} level={level} />
       <circle
         cx="200"
         cy="145"
@@ -75,17 +79,19 @@ export default function Orb({
       />
       <g fill="#000" stroke="none" transform="translate(200 145)" ref={bars}>
         {[-1, 1].flatMap((d) =>
-          [15, 38, 65, 30, 91, 54, 26, 48, 22, 9].map((h, i) => (
-            <rect
-              key={d + ":" + i}
-              x={d * (88 + i * 10) - 3}
-              width="6"
-              data-base={h}
-              y={-h / 2}
-              height={h}
-              rx="3"
-            />
-          )),
+          Array(10)
+            .fill(6)
+            .map((h, i) => (
+              <rect
+                key={d + ":" + i}
+                x={d * (88 + i * 10) - 3}
+                width="6"
+                data-base={h}
+                y={-h / 2}
+                height={h}
+                rx="3"
+              />
+            )),
         )}
       </g>
       <g className="va-capsule" transform="rotate(12 200 146)">

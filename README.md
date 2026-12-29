@@ -6,6 +6,14 @@
 
 ![VaaniAI desktop in Chromium](docs/desktop.jpg)
 
+## Voice and study tools
+
+- **Meeting → Speaker notes** and **Lecture → Lecture sections** collect one reviewed draft per part. Record with permission. Add a speaker name or section title manually. Filter parts, combine them into Message, or download JSON before leaving. Parts exist in this view only. These two pages pause hands-free sending so each recording can be checked.
+- **Lecture or Study → Create revision notes offline** includes chapter summaries for five or more sentences. Groups follow the transcript order. Each summary selects up to two original sentences using recurring terms. Group boundaries are approximate.
+- **Documents → Search with related terms** adds up to three neighbouring terms ranked by shared passage weight. Review the displayed terms before searching. The graph spans the workspace, while passage search respects the selected document.
+- **Assistant → Recall saved answers offline** ranks previously saved device copies by word overlap. Question matches outweigh answer and source matches. Selecting a result copies the question for review. Saved replies are never sent automatically or treated as fresh answers.
+- **Voice orb** uses a WebGL 2 particle sphere with an SVG fallback for reduced motion and lower-powered devices. Microphone and server playback samples drive the amplitude display. Browser speech synthesis does not expose amplitude to this view.
+
 ## Dialect Intelligence
 
 Open the Assistant and select **Dialect Intelligence** above the message box. Try `Ka haal ba? Kal meeting hai.` Choose a meaning for each listed expression, undo the last replacement if needed, then select **Done** and edit or send your draft. A match pauses hands-free sending. You can limit suggestions to one phrase set, use only **My phrases**, or turn review off.

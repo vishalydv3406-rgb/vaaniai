@@ -1,5 +1,11 @@
 # VaaniAI website checks · 28 December 2026
 
+## 29 December additions
+
+The Node suite checks sentence ranges in Hindi, one-hop graph expansion and local relevance ordering. The browser suite now combines two manually labelled speakers, opens lecture chapter summaries, searches with related terms, and recalls a saved source by a word in the passage after going offline. A separate Chromium WebGL 2 check compiled and linked both shaders and rendered the 1,456 points to a nonempty buffer. The regular browser suite requests reduced motion and exercises the SVG fallback.
+
+## Earlier coverage
+
 The desktop and mobile checks run against a Next.js production build and local FastAPI with no provider credentials. Run the two servers as described in the README, then run `npm test` in `apps/web` with Playwright Chromium installed. The test writes screenshots and creates guest records. Use a test database.
 
 | Surface | What was exercised |
@@ -28,7 +34,7 @@ Use Node 24 to run `node --test assist.test.mjs` from `apps/web`. The tests exer
 
 | Original brief | Remaining work |
 |---|---|
-| Language and voice | Evaluate all 23 languages with speakers, including mixed-language recognition. Script hints and romanized keywords can be ambiguous. The current speech interface is turn-based with a 2D audio visualization. Neural streaming playback, speaker separation and simultaneous translation remain open. |
-| Retrieval | Side-by-side excerpts, graph paths and keyword overlap help review evidence. General cross-language retrieval still needs broader evaluation, learned reranking and claim-level verification. |
-| Agents and memory | Routing, approved preferences and recent context exist. Adaptive memory ranking, semantic cache invalidation, offline change synchronization and full agent success metrics remain open. |
+| Language and voice | Evaluate all 23 languages with speakers, including mixed-language recognition. Script hints and romanized keywords can be ambiguous. The turn-based speech interface has a WebGL sphere with an SVG fallback. Meeting speaker labels require manual input. Neural streaming playback, speaker separation and simultaneous translation remain open. |
+| Retrieval | Side-by-side excerpts, graph paths, optional one-hop search expansion and keyword overlap help review evidence. General cross-language retrieval still needs broader evaluation, learned reranking and claim-level verification. |
+| Agents and memory | Routing, approved preferences, recent context and local keyword ranking of saved replies exist. Adaptive memory ranking, semantic cache invalidation, offline change synchronization and full agent success metrics remain open. |
 | Accounts and platform | Google OAuth configuration, identity deletion, normalized vector storage, distributed queues, provider cost tracking and production load testing are outstanding. |

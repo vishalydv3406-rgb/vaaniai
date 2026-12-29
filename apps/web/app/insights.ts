@@ -56,7 +56,32 @@ export function insights(text: string) {
       },
     ];
   });
+  // Preserve order. Each chapter covers a consecutive block of sentences.
+  const chapters = [];
+  const size = Math.max(4, Math.ceil(rows.length / 12));
+  for (let i = 0; i < rows.length; i += size) {
+    const block = rows.slice(i, i + size);
+    const counts = new Map<string, number>();
+    for (const row of block)
+      for (const term of row.words)
+        counts.set(term, 1 + (counts.get(term) || 0));
+    const themes = [...counts.keys()]
+      .sort((a, b) => counts.get(b)! - counts.get(a)!)
+      .slice(0, 3);
+    const summary = block
+      .map((row) => ({
+        ...row,
+        score: row.words.filter((w) => themes.includes(w)).length,
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 2)
+      .sort((a, b) => a.index - b.index)
+      .map((row) => row.line)
+      .join(" ");
+    chapters.push({ start: i + 1, end: i + block.length, themes, summary });
+  }
   return {
+    chapters,
     highlights,
     concepts,
     cards,
@@ -93,4 +118,57 @@ export function shortestPath(
       }
   }
   return [];
+}
+
+function words(text: string) {
+  return new Set(terms(text.normalize().toLowerCase()));
+}
+export function rankSaved<T extends Record<string, any>>(
+  items: T[],
+  query: string,
+) {
+  const keys = [...words(query)].slice(0, 50);
+  return items
+    .map((item) => {
+      const title = words(item.question),
+        answer = words(item.answer),
+        source = words(
+          (item.sources || []).map((s: any) => s?.text || "").join(" "),
+        );
+      const matches = keys.filter(
+        (k) => title.has(k) || answer.has(k) || source.has(k),
+      );
+      const score = matches.reduce(
+        (sum, k) =>
+          sum +
+          (title.has(k) ? 4 : 0) +
+          (answer.has(k) ? 2 : 0) +
+          (source.has(k) ? 1 : 0),
+        0,
+      );
+      return { item, score, terms: matches };
+    })
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+}
+
+export function neighbours(query: string, edges: Record<string, any>[]) {
+  const keys = words(query),
+    found = new Map<string, number>();
+  for (const { a, b, weight } of edges) {
+    for (const [start, end] of [
+      [a, b],
+      [b, a],
+    ]) {
+      if (typeof start !== "string" || typeof end !== "string") continue;
+      const term = end.toLowerCase().normalize();
+      if (keys.has(start.toLowerCase().normalize()) && !keys.has(term))
+        found.set(term, (found.get(term) || 0) + (Number(weight) || 1));
+    }
+  }
+  return [...found]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([word]) => word);
 }

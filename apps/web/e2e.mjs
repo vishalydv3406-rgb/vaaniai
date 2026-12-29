@@ -167,7 +167,29 @@ try {
     await button("Next card").click();
     await p.getByText(/1 learned/).waitFor();
     await fits();
+    await message.fill(
+      "Graphs have nodes. Edges connect nodes. Graphs can contain cycles. Trees are acyclic. BFS uses a queue.",
+    );
+    await button("Create revision notes offline").click();
+    await p.getByText(/Chapter summaries · 2/).click();
+    await p.getByText(/Sentences 5–5/).waitFor();
     await visit("Meeting");
+    await p.getByText(/Speaker notes · 0/).click();
+    for (const [name, line] of [
+      ["Mira", "Plan Friday."],
+      ["Sam", "Agreed."],
+    ]) {
+      await message.fill(line);
+      await p.getByLabel("Speaker name").fill(name);
+      await button("Add part").click();
+    }
+    await button("Use full transcript").click();
+    assert.equal(
+      await message.inputValue(),
+      "Mira: Plan Friday.\nSam: Agreed.",
+    );
+    await fits();
+    await p.getByText(/Speaker notes · 2/).click();
     await message.fill("We decided on Friday. Mira will send the slides.");
     await button("Find actions offline").click();
     await button("Add to tasks").click();
@@ -293,6 +315,8 @@ try {
     assert.match(await message.inputValue(), /deadlock.*resources/);
     await p.getByText(/Concept links/).click();
     await p.getByLabel("Message", { exact: true }).fill("deadlock");
+    await button("Search with related terms").click();
+    await p.getByText("Matching passages").waitFor();
     await button("Search passages without AI").click();
     await p.getByText("Matching passages").waitFor();
     await fits();
@@ -344,6 +368,10 @@ try {
     await context.setOffline(true);
     await p.reload({ waitUntil: "domcontentloaded" });
     await button("Start Free Trial").click();
+    await p.getByText("Recall saved answers offline").click();
+    await p.getByLabel("Find related answers").fill("indefinitely");
+    await button("Reuse question").click();
+    assert.match(await message.inputValue(), /deadlock/);
     if (width === 390) await button("Menu").click();
     await button("History").click();
     await p.getByText(/Saved on this device · 2/).click();

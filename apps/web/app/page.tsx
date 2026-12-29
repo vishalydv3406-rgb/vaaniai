@@ -76,6 +76,8 @@ import {
 } from "./tools";
 import { useVoice } from "./audio";
 import Orb from "./orb";
+import { SessionNotes, Recall } from "./session-tools";
+import { neighbours } from "./insights";
 const client = new QueryClient();
 const icons = [
   AudioLines,
@@ -657,13 +659,23 @@ function Workspace() {
     () => review(draft, prefs.dialect, prefs.glossary),
     [draft, prefs.dialect, prefs.glossary],
   );
+  const related = useMemo(
+    () => (docs ? neighbours(draft, edges) : []),
+    [docs, draft, edges],
+  );
   const last = useRef(false);
   useEffect(() => {
     if (voice.state === "Listening" || voice.state === "Transcribing")
       last.current = true;
     else if (last.current && voice.state === "Idle") {
       last.current = false;
-      if (!voice.completed.current || matches.length) return;
+      if (
+        !voice.completed.current ||
+        matches.length ||
+        page === "Meeting" ||
+        page === "Lecture"
+      )
+        return;
       const target = routeCommand(draft, modes);
       if (prefs.hands && target && !error) nav(target);
       else if (prefs.hands && draft && talk && !error) send();
@@ -1466,6 +1478,24 @@ function Workspace() {
                         </div>
                       </details>
                     )}
+                    {related.length > 0 && (
+                      <div className="extras">
+                        <p>
+                          Related terms from the workspace graph ·{" "}
+                          {related.join(", ")}
+                        </p>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            searchPassages(
+                              draft.trim() + " " + related.join(" "),
+                            )
+                          }
+                        >
+                          Search with related terms
+                        </button>
+                      </div>
+                    )}
                     <button
                       onClick={() => searchPassages()}
                       disabled={busy || !draft.trim() || !files.length}
@@ -1473,6 +1503,18 @@ function Workspace() {
                       Search passages without AI
                     </button>
                   </>
+                )}
+                {page === "Assistant" && saved.length > 0 && (
+                  <Recall items={saved} draft={draft} write={write} />
+                )}
+                {["Lecture", "Meeting"].includes(page) && (
+                  <SessionNotes
+                    key={"session-" + page + room}
+                    draft={draft}
+                    write={write}
+                    meeting={page === "Meeting"}
+                    disabled={status !== "Idle"}
+                  />
                 )}
                 {["Lecture", "Meeting", "Study"].includes(page) && (
                   <Workbench
@@ -1511,7 +1553,11 @@ function Workspace() {
                   !["Lecture", "Meeting"].includes(page) && (
                     <div className="empty">
                       {!prefs.textOnly && (
-                        <Orb state={status} level={voice.level} />
+                        <Orb
+                          error={!!error}
+                          state={status}
+                          level={voice.level}
+                        />
                       )}
                       <h2>
                         {status === "Idle"

@@ -52,6 +52,24 @@ export function Workbench({
           <small>
             Snapshot of your last analysis. Run again after editing.
           </small>
+          {!meeting && result.chapters.length > 1 && (
+            <details>
+              <summary>Chapter summaries · {result.chapters.length}</summary>
+              <p>Ordered sentence groups with selected original lines.</p>
+              {result.chapters.map((c, i) => (
+                <article key={i}>
+                  <strong>
+                    {i + 1}. {c.themes.join(" · ")}
+                  </strong>
+                  <small>
+                    {" "}
+                    Sentences {c.start}–{c.end}
+                  </small>
+                  <p dir="auto">{c.summary}</p>
+                </article>
+              ))}
+            </details>
+          )}
           <h3>Key sentences</h3>
           {result.highlights.map((s, i) => (
             <p key={i} dir="auto">

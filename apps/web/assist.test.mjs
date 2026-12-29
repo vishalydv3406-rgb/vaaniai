@@ -95,3 +95,44 @@ test("Personal phrases override defaults and are never expanded recursively", ()
   assert.deepEqual(validEntries([null, {}, ...list]), list);
   assert.equal(review("kal", "Off", list).length, 0);
 });
+import { insights, rankSaved, neighbours } from "./app/insights.ts";
+test("Chapter summaries keep original sentence boundaries and order", () => {
+  const chapters = insights(
+    "एक पाठ। दूसरा विषय। तीसरा उदाहरण। चौथा विचार। अंतिम भाग।",
+  ).chapters;
+  assert.deepEqual(
+    chapters.map((c) => [c.start, c.end]),
+    [
+      [1, 4],
+      [5, 5],
+    ],
+  );
+  assert.equal(chapters[1].summary, "अंतिम भाग।");
+  assert.deepEqual(insights("").chapters, []);
+});
+test("Graph terms are unique, bidirectional and one hop only", () => {
+  assert.deepEqual(
+    neighbours("Systems", [
+      { a: "cpu", b: "systems", weight: 2 },
+      { a: "systems", b: "memory", weight: 4 },
+      { a: "memory", b: "cache", weight: 10 },
+    ]),
+    ["memory", "cpu"],
+  );
+});
+test("Recall boosts questions, includes passages and excludes unrelated copies", () => {
+  const records = [
+    {
+      question: "thread",
+      answer: "wait",
+      sources: [{ text: "queue priority" }],
+    },
+    { question: "Queue", answer: "FIFO" },
+    { question: "tree", answer: "node" },
+  ];
+  assert.deepEqual(
+    rankSaved(records, "queue").map((r) => r.item.question),
+    ["Queue", "thread"],
+  );
+  assert.deepEqual(rankSaved(records, "absent"), []);
+});
