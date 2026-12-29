@@ -1,3 +1,4 @@
+import { prepareAudio } from "./tuning";
 export const indicLanguages = ["hi", "bn", "gu", "mr", "ta", "te"];
 let usingIndic = false;
 let worker: Worker | undefined,
@@ -73,6 +74,8 @@ export async function localSpeech(
   signal: AbortSignal,
   update: (s: string) => void,
   size = "tiny",
+  enhance = false,
+  inspect?: (info: string) => void,
 ) {
   if (size === "indic" && !indicLanguages.includes(lang))
     throw Error(
@@ -87,7 +90,27 @@ export async function localSpeech(
   try {
     const buffer = await ctx.decodeAudioData(await file.arrayBuffer());
     if (buffer.duration > 300) throw Error("Maximum duration is five minutes.");
-    const samples = buffer.getChannelData(0);
+    const raw = buffer.getChannelData(0);
+    const info = enhance || inspect ? prepareAudio(raw) : null;
+    if (info && inspect)
+      inspect(
+        [
+          buffer.duration.toFixed(1) + " s",
+          info.clipped > 0.001
+            ? "Possible clipping"
+            : info.peak < 0.05
+              ? "Quiet recording"
+              : "Peak " + (20 * Math.log10(info.peak)).toFixed(1) + " dBFS",
+          enhance
+            ? "Trimmed " +
+              info.trim.toFixed(1) +
+              " s · " +
+              info.gain.toFixed(1) +
+              "× gain"
+            : "Original audio",
+        ].join(" · "),
+      );
+    const samples = enhance && info ? info.samples : raw;
     if (!samples.some((x) => Math.abs(x) > 0.005))
       throw Error("No speech detected.");
     return await inference(

@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { Correction, Workbench } from "./workbench";
 import { SyncedBoard, boardKey } from "./sync";
+import { SpeechLab, useProfile } from "./speech-lab";
 import { useSpeaker } from "./use-speaker";
 import { Captions } from "./captions";
 import { Semantic } from "./semantic";
@@ -238,6 +239,8 @@ function Workspace() {
     useNeural(false);
     speaker.reset();
   }, [room, page, signed]);
+  const profile = useProfile(cacheScope, input);
+  const selectedModel = profile.data.model || prefs.whisperSize;
   const voice = useVoice(
     input,
     !!h?.speech,
@@ -249,7 +252,8 @@ function Workspace() {
     report,
     page === "Meeting" && matching ? speaker.analyse : undefined,
     page === "Meeting" && matching && neural,
-    prefs.whisperSize,
+    selectedModel,
+    profile.data.enhance,
   );
   const [inbox, fillInbox] = useState<Row[]>([]);
   const identity = useRef(signed);
@@ -699,6 +703,7 @@ function Workspace() {
       if (
         !voice.completed.current ||
         matches.length ||
+        review(draft, "My phrases", profile.data.rules).length > 0 ||
         page === "Meeting" ||
         page === "Lecture"
       )
@@ -913,7 +918,7 @@ function Workspace() {
     <div className="composer">
       {progress && <small role="status">{progress}</small>}
       {prefs.whisper &&
-        prefs.whisperSize === "indic" &&
+        selectedModel === "indic" &&
         !["hi", "bn", "gu", "ta", "te", "mr"].includes(input) && (
           <small role="status">
             Select Hindi, Bengali, Gujarati, Marathi, Tamil or Telugu for
@@ -955,6 +960,21 @@ function Workspace() {
           matches={matches}
           prefs={prefs}
           set={set}
+        />
+      )}
+      {!busy && status === "Idle" && !prefs.textOnly && (
+        <SpeechLab
+          key={JSON.stringify([input, cacheScope, room])}
+          profile={profile}
+          lang={input}
+          draft={draft}
+          heard={voice.heard?.lang === input ? voice.heard : null}
+          write={(s) => {
+            write(s);
+            warn("");
+          }}
+          local={prefs.whisper}
+          enable={() => set({ whisper: true })}
         />
       )}
       {draft.trim() && !busy && status === "Idle" && (
@@ -2298,12 +2318,14 @@ function Workspace() {
                         </select>
                       </label>
                       <small>
+                        Speech Lab choices override this default per language.
                         IndicConformer requires a selected input language.
                         Choose Hindi, Bengali, Gujarati, Marathi, Tamil or
                         Telugu. Each pack uses about 198 MB and can stay in
                         browser storage. Choose Whisper for automatic language
                         detection.
-                        {prefs.whisperSize === "indic" && (
+                        {(prefs.whisperSize === "indic" ||
+                          profile.data.model === "indic") && (
                           <button
                             disabled={status !== "Idle"}
                             onClick={async () => {
@@ -2505,6 +2527,7 @@ function Workspace() {
                               localStorage.removeItem(boardKey(account));
                           } catch {}
                           release();
+                          profile.clear();
                           if (!signed) clearGuest();
                           keep([]);
                           tasks([]);

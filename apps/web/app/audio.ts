@@ -14,6 +14,7 @@ export function useVoice(
   collect?: (clip: number[], audio?: Blob) => void,
   neural = false,
   size = "tiny",
+  enhance = false,
 ) {
   const [retryClip, remember] = useState<{ file: Blob; name: string } | null>(
     null,
@@ -23,6 +24,11 @@ export function useVoice(
     const expiry = setTimeout(() => remember(null), 120000);
     return () => clearTimeout(expiry);
   }, [retryClip]);
+  const [heard, original] = useState<{
+    text: string;
+    lang: string;
+    engine: string;
+  } | null>(null);
   const completed = useRef(false),
     level = useRef(0),
     end = useRef<(() => void) | null>(null),
@@ -126,6 +132,7 @@ export function useVoice(
     }
   }
   function stop() {
+    original(null);
     remember(null);
     completed.current = false;
     generation.current++;
@@ -242,6 +249,7 @@ export function useVoice(
               controller.signal,
               progress,
               retryIndic ? "indic" : size,
+              enhance,
             ),
           }
         : await call("/voice/transcribe?lang=" + lang, f, controller.signal);
@@ -254,6 +262,11 @@ export function useVoice(
           error(
             "Check this transcript before sending. It may contain unusual spelling, repetition or the wrong script. Try another model or select the spoken language.",
           );
+        original({
+          text: r.text,
+          lang,
+          engine: onDevice ? (retryIndic ? "indic" : size) : "server",
+        });
         transcript(r.text);
       }
     } catch (e) {
@@ -446,6 +459,7 @@ export function useVoice(
             error(
               "Check the wording and script before sending this transcript.",
             );
+          original({ text: finalText, lang, engine: "browser" });
           transcript(finalText);
         } else error(message || "No speech detected. Tap to retry.");
       }
@@ -527,6 +541,7 @@ export function useVoice(
   }
   return {
     state,
+    heard,
     completed,
     level,
     listen,

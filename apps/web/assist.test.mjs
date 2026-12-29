@@ -297,3 +297,29 @@ test("Indic audio segmentation preserves every sample and caps chunks at 30 seco
     ),
   );
 });
+import { measure, changedSpan, prepareAudio } from "./app/tuning.ts";
+test("Personal corrections and multilingual word and character errors", () => {
+  assert.deepEqual(changedSpan("कल मिलेंगे", "कल पढ़ेंगे"), {
+    phrase: "मिलेंगे",
+    meaning: "पढ़ेंगे",
+  });
+  assert.equal(changedSpan("just one", "just one extra"), null);
+  assert.equal(changedSpan("same", "same"), null);
+  assert.deepEqual(measure("Hello WORLD!", "hello world"), { wer: 0, cer: 0 });
+  assert.equal(measure("एक दो तीन", "एक दो चार").wer, 1 / 3);
+  assert.equal(measure("தமிழ்", "தமிழ்").cer, 0);
+  assert.equal(measure("", "example"), null);
+  assert.equal(measure("x".repeat(1600), "a"), null);
+});
+test("Quiet audio gain is bounded and keeps interior pauses and original data", () => {
+  const samples = new Float32Array(48000);
+  samples[16000] = 0.01;
+  samples[32000] = -0.01;
+  const p = prepareAudio(samples);
+  assert.equal(p.gain, 8);
+  assert.equal(p.samples.length, 25601);
+  assert.equal(p.samples[4800], samples[16000] * 8);
+  assert.equal(p.samples[20800], samples[32000] * 8);
+  assert.throws(() => prepareAudio(new Float32Array(200)));
+  assert.equal(prepareAudio(Float32Array.of(0.9999, -0.99)).gain, 1);
+});

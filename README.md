@@ -6,6 +6,17 @@
 
 ![VaaniAI desktop in Chromium](docs/desktop.jpg)
 
+## Personalize transcription in Speech Lab
+
+Open **Assistant → Speech Lab** next to Dialect Intelligence while the microphone is idle. Switch off text-only mode if needed.
+
+* **My corrections** lets you teach names and phrases. Edit a dictated draft, open the lab, verify the suggested change and save it. You can also type both forms yourself. Each input language, including Auto detect, has a separate set of up to 50 corrections. Matching ignores case, uses whole words, prefers longer phrases and skips code, links and email addresses. Suggestions pause hands-free sending. Preview the draft, choose Apply corrections or keep the original. Undo is available until the draft changes or you leave the view.
+* **Compare models** runs the same recording sequentially through the selected local engines. Enter a reference to measure word and character error. Lower is better. Scores use Unicode NFC, case folding to lowercase and normalized whitespace. The display compares up to 1,500 reference and 2,000 output UTF-16 units, then calculates character errors by Unicode code point. Timing includes downloads and startup. One clip does not predict general accuracy. If one short phrase differs, review it as a possible correction.
+* **Per-language models** let you use IndicConformer for Gujarati and Whisper for English, for example. Choosing a result enables local transcription globally and sets an override for that input language. Other languages without an override use the default in Settings. Use default local model removes the override.
+* **Quiet audio** is optional per language. It trims low-level edges while leaving 300 ms of context and boosts quiet clips by at most 8×. It can amplify noise. Clipping warnings indicate that re-recording may help.
+
+Model files download separately. Speech Lab runs inference locally and closes the test recording, reference and results when the dialog closes. Moving a transcript into a draft lets you send it through your usual chat provider. Corrections and preferences persist in browser storage, scoped to the current guest or account. Anyone with access to this browser profile may read them. Use **Reset all languages** to remove this profile's Speech Lab settings and corrections. Model files have separate cache controls. No acoustic model weights are retrained.
+
 ## Regional speech
 
 For Hindi, Gujarati, Bengali, Marathi, Tamil or Telugu, select **Settings → Transcribe recordings locally → Local speech model → IndicConformer** and choose your spoken language in the workspace. The first download is about 198 MB per language. A low-quality draft also offers **Retry locally with IndicConformer**. See [the six-language comparison and accent tests](docs/human-speech.md#indicconformer-for-local-transcription).

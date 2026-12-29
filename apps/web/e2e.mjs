@@ -86,7 +86,7 @@ try {
     }
     const input = p.getByLabel("Message", { exact: true });
     await input.fill("Ka haal ba? Kal meeting hai.");
-    const dialect = p.locator(".dialect-toggle");
+    const dialect = p.getByRole("button", { name: /^Dialect Intelligence/ });
     await dialect.click();
     await button("How are you").click();
     await button("tomorrow").click();
@@ -520,6 +520,24 @@ try {
     await btn("Start microphone").waitFor();
     assert.equal(await field.inputValue(), "कल मिलेंगे");
     assert.equal(uploads, 0);
+    await field.fill("कल पढ़ेंगे");
+    await btn("Speech Lab").click();
+    assert.equal(await p.getByLabel("Heard as").inputValue(), "मिलेंगे");
+    assert.equal(await p.getByLabel("Write instead").inputValue(), "पढ़ेंगे");
+    await btn("Save correction").click();
+    await btn("Close lab").click();
+    await field.fill("कल मिलेंगे");
+    await p.getByRole("button", { name: /Speech Lab.*suggestion/ }).click();
+    await btn("Apply corrections").click();
+    assert.equal(await field.inputValue(), "कल पढ़ेंगे");
+    await btn("Undo speech edit").click();
+    assert.equal(await field.inputValue(), "कल मिलेंगे");
+    await p.getByRole("button", { name: /Speech Lab.*suggestion/ }).click();
+    await btn("Remove correction मिलेंगे").click();
+    await btn("Compare models").click();
+    await p.getByLabel("Trim quiet edges", { exact: false }).check();
+    await btn("Close lab").click();
+    console.log("Speech Lab correction, review, undo and preferences passed");
     await p.evaluate(() => {
       window.rec = null;
     });

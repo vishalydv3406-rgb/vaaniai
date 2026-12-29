@@ -766,3 +766,35 @@
   background: white;
   color: #000;
 }
+.app .speech-lab label {
+  display: block;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.app .speech-lab input[type="checkbox"] {
+  width: 20px;
+  min-height: 20px;
+  height: 20px;
+  vertical-align: middle;
+  margin-right: 10px;
+}
+.app .speech-lab textarea {
+  width: 100%;
+  padding: 10px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  resize: vertical;
+}
+.app .speech-lab button[aria-pressed="false"] {
+  background: var(--panel);
+  color: var(--text);
+}
+.app .speech-lab :is(section, blockquote, button) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.app .speech-lab small {
+  display: block;
+}
