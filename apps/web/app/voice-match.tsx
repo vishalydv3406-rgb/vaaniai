@@ -74,6 +74,10 @@ export function VoiceMatch({
     <details className="extras">
       <summary>Experimental speaker and dialect matching</summary>
       <p>
+        Switching accents yourself? Use Compare my accents beside Upload audio.
+        Group matching below requires different speakers.
+      </p>
+      <p>
         Only enrol people who agree. Use the meeting microphone for one speaker
         at a time. Voice features stay in memory until you leave or clear them.
         Normal transcription settings still apply.

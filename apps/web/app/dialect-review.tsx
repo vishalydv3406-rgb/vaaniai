@@ -52,9 +52,10 @@ export function DialectReview({
           <button onClick={() => modal.current?.close()}>Done</button>
         </div>
         <p>
-          Check regional and mixed-language phrases on this device. Labels
-          describe possible usage. Pick a meaning to edit one occurrence, or
-          keep your words.
+          For your own voice, close this panel and choose Compare my accents
+          beside Upload audio. Check regional and mixed-language phrases on this
+          device. Labels describe possible usage. Pick a meaning to edit one
+          occurrence, or keep your words.
         </p>
         <label>
           Phrase set{" "}

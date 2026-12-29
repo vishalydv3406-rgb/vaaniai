@@ -6,6 +6,12 @@
 
 ![VaaniAI desktop in Chromium](docs/desktop.jpg)
 
+## Compare two pronunciations yourself
+
+In Assistant, choose **Compare my accents** beside Upload audio. Record 3–6 seconds for A in your usual voice. Repeat the same sentence for B in the other accent. Give each example a name and try a third recording to see which example is closer. Use the same microphone, language and words. You can also upload three short clips. Closing the dialog clears the takes. Nothing is sent for transcription.
+
+This mode compares the sequence of spectral features after time alignment. The distance is a relative measurement, not an accuracy percentage. It can respond to wording, background noise or pitch. It cannot name an unfamiliar accent, infer origin or verify identity. Synthetic tests check matching and abstention. Real accent switches by the same person still need validation. The separate group calibration in Meeting is unchanged.
+
 ## Personalize transcription in Speech Lab
 
 Open **Assistant → Speech Lab** next to Dialect Intelligence while the microphone is idle. Switch off text-only mode if needed.

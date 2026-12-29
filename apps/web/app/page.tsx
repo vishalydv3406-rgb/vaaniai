@@ -1,4 +1,5 @@
 "use client";
+import { SoloAccent } from "./solo";
 import { useState, useEffect, useRef } from "react";
 import {
   QueryClient,
@@ -1062,6 +1063,7 @@ function Workspace() {
               <Headphones size={16} />
               Upload audio
             </button>
+            {status === "Idle" && <SoloAccent />}
             <button onClick={() => set({ auto: !prefs.auto })}>
               <Volume2 size={16} />
               Read aloud {prefs.auto ? "on" : "off"}

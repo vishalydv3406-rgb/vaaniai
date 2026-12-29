@@ -323,3 +323,19 @@ test("Quiet audio gain is bounded and keeps interior pauses and original data", 
   assert.throws(() => prepareAudio(new Float32Array(200)));
   assert.equal(prepareAudio(Float32Array.of(0.9999, -0.99)).gain, 1);
 });
+import { describeTake, compareTakes } from "./app/accent.ts";
+test("Solo mode separates two synthetic templates, rejects silence and ambiguous references", () => {
+  const sound = (freq, gain) =>
+    describeTake(
+      Float32Array.from(
+        { length: 32000 },
+        (_, i) => gain * Math.sin(i * freq * (1 + 0.05 * Math.sin(i / 2000))),
+      ),
+    );
+  const a = sound(0.11, 0.5),
+    b = sound(0.28, 0.5);
+  assert.equal(compareTakes(a, b, sound(0.11, 0.24)).match, "A");
+  assert.equal(compareTakes(a, b, sound(0.28, 0.24)).match, "B");
+  assert.equal(compareTakes(a, a, b).match, "");
+  assert.throws(() => describeTake(new Float32Array(32000)));
+});
