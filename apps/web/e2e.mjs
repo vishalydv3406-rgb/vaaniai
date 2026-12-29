@@ -542,6 +542,26 @@ try {
     await p.waitForTimeout(1100);
     assert.equal(await field.inputValue(), "unfinished draft");
     assert.equal(chats, 0);
+    await p.evaluate(() => {
+      window.SpeechRecognition = window.webkitSpeechRecognition = undefined;
+    });
+    await p.route("**/api/v1/voice/transcribe**", (r) =>
+      r.fulfill({ json: { text: "नमस्ते दोस्त" } }),
+    );
+    await p.route("**/api/v1/voice/translate", (r) => {
+      assert.equal(r.request().postDataJSON().source, "hi");
+      return r.fulfill({ json: { text: "Hello friend" } });
+    });
+    await btn("Translate").click();
+    await btn("Live translated captions").click();
+    await p
+      .getByLabel("Use server captions without browser language packs")
+      .check();
+    await btn("Start captions").click();
+    await p.getByText("Hello friend", { exact: true }).waitFor();
+    await btn("Stop captions").click();
+    await btn("Close captions").click();
+    console.log("Segmented captions without native recognition passed");
     await p.close();
     console.log("Live interim, final and buffered fallback passed");
   }

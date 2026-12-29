@@ -2,6 +2,7 @@
 
 ## 29 December speech and sync checks
 
+- [Real speech checks](human-speech.md) cover 120 held-out speaker clips and a six-language transcription comparison. A separate Chromium test disables native speech recognition, records a generated tone and checks segmented captions with simulated provider responses.
 - Browser checks cover partial and final captions with simulated recognition and the real phrasebook, voice matching controls and cancellation. Browser speech processing and arbitrary Translator packs need separate device tests.
 - A local two-context test used an isolated SQLite API and a fixture identity. Offline edits synchronized on reconnection and a remote completion returned to the first client. API tests cover stale revisions, guest rejection and account isolation. Production Supabase sign-in and multi-device concurrency still need live evaluation.
 - Quantized Xenova/paraphrase-multilingual-MiniLM-L12-v2 ran in a Chromium worker with model files served from a local fixture. A station question matched an English paraphrase at 0.881 and a Hindi equivalent at 0.993. An unrelated cooking question scored −0.043. These are three checks, not accuracy estimates. Model host accessibility depends on network policy.

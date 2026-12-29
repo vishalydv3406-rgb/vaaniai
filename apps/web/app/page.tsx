@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { Correction, Workbench } from "./workbench";
 import { SyncedBoard, boardKey } from "./sync";
+import { useSpeaker } from "./use-speaker";
 import { Captions } from "./captions";
 import { Semantic } from "./semantic";
 import TaskBoard, { type Task } from "./task-board";
@@ -124,6 +125,7 @@ const defaults = {
   textOnly: false,
   local: false,
   whisper: false,
+  whisperSize: "tiny",
   liveMic: true,
   profile: "",
 };
@@ -229,10 +231,12 @@ function Workspace() {
     [semantic, indexDense] = useState(false),
     [feedback, rated] = useState<string[]>([]);
   const [matching, enableMatch] = useState(false),
-    [clip, saveClip] = useState<number[]>([]);
+    [neural, useNeural] = useState(false);
+  const speaker = useSpeaker();
   useEffect(() => {
     enableMatch(false);
-    saveClip([]);
+    useNeural(false);
+    speaker.reset();
   }, [room, page, signed]);
   const voice = useVoice(
     input,
@@ -243,7 +247,9 @@ function Workspace() {
     prefs.liveMic,
     h?.voices || [],
     report,
-    page === "Meeting" && matching ? saveClip : undefined,
+    page === "Meeting" && matching ? speaker.analyse : undefined,
+    page === "Meeting" && matching && neural,
+    prefs.whisperSize,
   );
   const [inbox, fillInbox] = useState<Row[]>([]);
   const identity = useRef(signed);
@@ -1285,9 +1291,19 @@ function Workspace() {
                 {translate && (
                   <>
                     <Phrases play={play} />
+                    {mode === "Translate" &&
+                      prefs.whisper &&
+                      !prefs.textOnly && (
+                        <small>
+                          Live captions are paused while local Whisper is on.
+                          Turn off local transcription in Settings to allow
+                          browser or server captions.
+                        </small>
+                      )}
                     {!prefs.textOnly && mode === "Translate" && (
                       <Captions
                         key={input + output + room}
+                        server={!!h?.speech && !!h?.generation}
                         disabled={status !== "Idle" || prefs.whisper}
                         input={input}
                         output={output}
@@ -1553,11 +1569,14 @@ function Workspace() {
                   <SessionNotes
                     key={"session-" + page + room + signed}
                     active={matching}
-                    toggle={(v) => {
+                    toggle={(v, advanced = false) => {
                       enableMatch(v);
-                      saveClip([]);
+                      useNeural(advanced);
+                      speaker.reset();
                     }}
-                    clip={clip}
+                    clip={speaker.clip}
+                    voiceStatus={speaker.status}
+                    neural={neural}
                     draft={draft}
                     write={write}
                     meeting={page === "Meeting"}
@@ -2214,8 +2233,39 @@ function Workspace() {
                         set({ whisper: e.target.checked });
                       }}
                     />{" "}
-                    Transcribe recordings locally with Whisper Tiny
+                    Transcribe recordings locally with Whisper
                   </label>
+                  {prefs.whisper && (
+                    <>
+                      <label>
+                        Local speech model{" "}
+                        <select
+                          aria-label="Local speech model"
+                          value={prefs.whisperSize}
+                          onChange={(e) => {
+                            if (
+                              e.target.value === "small" &&
+                              !confirm(
+                                "Use multilingual Whisper Small? The first download can exceed 250 MB. Processing takes longer and needs more memory.",
+                              )
+                            )
+                              return;
+                            set({ whisperSize: e.target.value });
+                          }}
+                        >
+                          <option value="tiny">Tiny · lighter</option>
+                          <option value="small">
+                            Small · larger multilingual model
+                          </option>
+                        </select>
+                      </label>
+                      <small>
+                        Choose the spoken language for regional speech. If Small
+                        is slow, try browser dictation. Check transcripts before
+                        sending.
+                      </small>
+                    </>
+                  )}
                   <label>
                     <input
                       type="checkbox"

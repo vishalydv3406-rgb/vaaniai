@@ -62,7 +62,12 @@ export async function localSpeech(
   lang: string,
   signal: AbortSignal,
   update: (s: string) => void,
+  size = "tiny",
 ) {
+  if (["or", "kok", "mai", "ks", "doi", "brx", "mni", "sat"].includes(lang))
+    throw Error(
+      "Whisper has no explicit language code for this selection. Use the configured server or try automatic detection.",
+    );
   if (file.size > 12000000) throw Error("12 MB audio limit");
   const ctx = new AudioContext({ sampleRate: 16000 });
   try {
@@ -71,7 +76,11 @@ export async function localSpeech(
     const samples = buffer.getChannelData(0);
     if (!samples.some((x) => Math.abs(x) > 0.005))
       throw Error("No speech detected.");
-    return await inference({ type: "speech", samples, lang }, signal, update);
+    return await inference(
+      { type: "speech", samples, lang, size },
+      signal,
+      update,
+    );
   } finally {
     await ctx.close();
   }

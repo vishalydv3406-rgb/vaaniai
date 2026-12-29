@@ -1,19 +1,23 @@
 import { useRef, useState, useEffect } from "react";
-import { langs, download } from "./client";
+import { captureSegments } from "./segments";
+import { call, langs, download } from "./client";
 import { travelMatch } from "./tools";
 type Line = { source: string; target: string; final: boolean };
 export function Captions({
   input,
   output,
   disabled,
+  server,
 }: {
   input: string;
   output: string;
   disabled: boolean;
+  server: boolean;
 }) {
   const [lines, setLines] = useState<Line[]>([]),
     [status, statusText] = useState(""),
     [active, setActive] = useState(false);
+  const [remote, allowServer] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
   const cancel = useRef<() => void>(() => {});
   useEffect(() => () => cancel.current(), []);
@@ -21,11 +25,13 @@ export function Captions({
     const browser = window as any;
     const Recognition =
       browser.SpeechRecognition || browser.webkitSpeechRecognition;
-    if (!Recognition)
-      return statusText("Speech recognition unavailable in this browser.");
+    if (!Recognition && !remote)
+      return statusText("Turn on server captions below or use audio upload.");
     if (
       !confirm(
-        "Start continuous captions with permission from everyone present? Your browser may send speech to its recognition service. Translation runs on this device.",
+        remote
+          ? "Get permission from everyone present. Send short microphone recordings and transcripts to the configured speech and translation providers? This uses provider quota. Stop cancels remaining work."
+          : "Start continuous captions with permission from everyone present? Your browser may send speech to its recognition service. Translation runs on this device.",
       )
     )
       return;
@@ -51,6 +57,59 @@ export function Captions({
       statusText("Stopped");
     };
     try {
+      if (remote) {
+        await captureSegments(
+          signal,
+          async (blob, i) => {
+            const f = new FormData();
+            f.append(
+              "file",
+              blob,
+              blob.type.includes("mp4") ? "caption.m4a" : "caption.webm",
+            );
+            const display = (
+              source: string,
+              target: string,
+              final: boolean,
+            ) => {
+              if (signal.aborted) return;
+              setLines((old) => {
+                const next = old.slice();
+                next[i] = { source, target, final };
+                return next;
+              });
+            };
+            display("Transcribing…", "", false);
+            let source = "";
+            try {
+              const r = await call(
+                "/voice/transcribe?lang=" + input,
+                f,
+                signal,
+              );
+              source = r.text;
+              display(source, "Translating…", false);
+              const target =
+                travelMatch(source, input, output) ||
+                (
+                  await call(
+                    "/voice/translate",
+                    { source: input, target: output, text: source },
+                    signal,
+                  )
+                ).text;
+              display(source, target, true);
+            } catch (e) {
+              if (signal.aborted) return;
+              display(source || "No transcript", (e as Error).message, true);
+              if (!String((e as Error).message).includes("No speech")) throw e;
+            }
+          },
+          statusText,
+          () => cancel.current(),
+        );
+        return;
+      }
       const pair = { sourceLanguage: input, targetLanguage: output };
       const availability = await browser.Translator?.availability(pair).catch(
         () => "unavailable",
@@ -75,7 +134,7 @@ export function Captions({
         ![input, output].every((x) => ["en", "hi", "ta", "te"].includes(x))
       )
         throw Error(
-          "No browser translation pack for this pair. Choose a supported pair.",
+          "No browser pack for this pair. Enable server captions or change languages.",
         );
       const mode = engine
         ? "Live captions"
@@ -122,7 +181,7 @@ export function Captions({
       rec.onerror = () => {
         cancel.current();
         statusText(
-          "Microphone or recognition unavailable. Check permissions and language.",
+          "Check microphone access. If browser recognition fails, try server captions.",
         );
       };
       rec.onend = () => {
@@ -155,15 +214,32 @@ export function Captions({
           {langs[input]} → {langs[output]}
         </h2>
         <p>
-          Translate while speaking. Partial lines may change. Your browser needs
-          a supported language pair for unrestricted text. Starting again clears
-          this transcript.
+          Browser mode shows partial lines for supported pairs. Server mode
+          translates short recordings after pauses or every eight seconds.
+          Restarting clears this transcript.
+        </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={remote}
+            disabled={active || !server}
+            onChange={(e) => allowServer(e.target.checked)}
+          />{" "}
+          Use server captions without browser language packs
+        </label>
+        <p>
+          <small>
+            {server
+              ? "Server mode uses provider quota and ends after five minutes or three pending phrases."
+              : "Server captions need configured speech and translation services."}
+          </small>
         </p>
         <div className="row wrap">
           <button
             onClick={() => {
               cancel.current();
               if (!active) void start();
+              else setLines((old) => old.filter((line) => line?.final));
             }}
           >
             {active ? "Stop captions" : "Start captions"}

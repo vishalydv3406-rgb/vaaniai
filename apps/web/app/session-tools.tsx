@@ -10,6 +10,8 @@ export function SessionNotes({
   meeting,
   disabled,
   active,
+  voiceStatus,
+  neural,
   toggle,
   clip,
 }: {
@@ -18,7 +20,9 @@ export function SessionNotes({
   meeting: boolean;
   disabled: boolean;
   active: boolean;
-  toggle: (v: boolean) => void;
+  toggle: (v: boolean, advanced?: boolean) => void;
+  voiceStatus: string;
+  neural: boolean;
   clip: number[];
 }) {
   const [entries, save] = useState<Turn[]>([]);
@@ -37,7 +41,15 @@ export function SessionNotes({
         recording. Export before leaving this page.
       </p>
       {meeting && (
-        <VoiceMatch active={active} toggle={toggle} clip={clip} apply={name} />
+        <VoiceMatch
+          text={draft}
+          voiceStatus={voiceStatus}
+          neural={neural}
+          active={active}
+          toggle={toggle}
+          clip={clip}
+          apply={name}
+        />
       )}
       <div className="row wrap">
         <input

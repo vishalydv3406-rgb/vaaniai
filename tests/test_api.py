@@ -344,3 +344,21 @@ def test_speech_evaluation_catalogue():
     assert len(SAMPLES)==16 and set(VOICES)==set(SAMPLES)
     assert all(error_rate(text,text)==0 for text in SAMPLES.values())
     assert c.post(prefix+"/evaluation/invalid",headers=account()).status_code==422
+
+
+def test_stateless_caption_translation(monkeypatch):
+    from ai import models
+    headers=account()
+    path=prefix+"/voice/translate"
+    body={"source":"hi","target":"en","text":"आप कैसे हैं"}
+    assert c.post(path,json=body).status_code==401
+    assert c.post(path,headers=headers,json={**body,"target":"hi"}).status_code==422
+    assert c.post(path,headers=headers,json={**body,"target":"unknown"}).status_code==422
+    assert c.post(path,headers=headers,json={**body,"text":"x"*1501}).status_code==422
+    def generate(system,text,limit):
+        assert "Hindi" in system and "English" in system
+        assert text==body["text"]
+        yield "How are you?"
+    monkeypatch.setattr(models,"generate",generate)
+    assert c.post(path,headers=headers,json=body).json()=={"text":"How are you?"}
+    assert c.get(prefix+"/items/message",headers=headers).json()==[]

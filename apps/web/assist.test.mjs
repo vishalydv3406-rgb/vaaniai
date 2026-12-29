@@ -189,3 +189,28 @@ test("Semantic cache filters age and language, excludes translations, rejects we
     1,
   );
 });
+import { groupVoice, matchSpeaker, needsReview } from "./app/acoustics.ts";
+test("Anonymous grouping leaves borderline voices unassigned", () => {
+  const a = Array(192).fill(0),
+    b = a.slice();
+  a[0] = 1;
+  b[1] = 1;
+  const refs = [{ label: "Speaker 1", features: a }];
+  assert.equal(groupVoice(a, []), "Speaker 1");
+  assert.equal(groupVoice(a, refs), "Speaker 1");
+  assert.equal(groupVoice(b, refs), "Speaker 2");
+  assert.equal(matchSpeaker(b, refs), "");
+  assert.equal(groupVoice([0.3, Math.sqrt(0.91), ...a.slice(2)], refs), "");
+});
+test("Pause for suspicious transcripts while preserving mixed script", () => {
+  assert(needsReview("Hello there", "ta"));
+  assert(needsReview("हाँ ".repeat(6), "hi"));
+  assert(!needsReview("कल server transcript", "hi"));
+  assert(!needsReview("வணக்கம்", "ta"));
+});
+test("Phrase hints work before voice enrolment", () => {
+  assert.deepEqual(
+    review("कैसन बानी? kit ja rya se? हौ मियाँ").map((m) => m.label),
+    ["Bhojpuri", "Haryanvi", "Dakhni"],
+  );
+});

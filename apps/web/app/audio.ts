@@ -1,4 +1,4 @@
-import { describeClip, envelope } from "./acoustics";
+import { needsReview, describeClip, envelope } from "./acoustics";
 import { useRef, useState, useEffect } from "react";
 import { localSpeech } from "./local";
 import { call } from "./client";
@@ -11,7 +11,9 @@ export function useVoice(
   preferLive: boolean,
   available: string[],
   progress: (s: string) => void,
-  collect?: (clip: number[]) => void,
+  collect?: (clip: number[], audio?: Blob) => void,
+  neural = false,
+  size = "tiny",
 ) {
   const completed = useRef(false),
     level = useRef(0),
@@ -216,11 +218,24 @@ export function useVoice(
         controller.abort();
       };
       const r = local
-        ? { text: await localSpeech(file, lang, controller.signal, progress) }
+        ? {
+            text: await localSpeech(
+              file,
+              lang,
+              controller.signal,
+              progress,
+              size,
+            ),
+          }
         : await call("/voice/transcribe?lang=" + lang, f, controller.signal);
       if (id === generation.current) {
         set("Idle");
-        completed.current = true;
+        const review = needsReview(r.text, lang);
+        completed.current = !review;
+        if (review)
+          error(
+            "Check this transcript before sending. It may repeat words or use a different script. Try another model or select the spoken language.",
+          );
         transcript(r.text);
       }
     } catch (e) {
@@ -315,8 +330,8 @@ export function useVoice(
         );
         level.current = Math.min(1, rms * 8);
         const now = performance.now();
-        if (rms > 0.026) {
-          last = now;
+        if (rms > 0.026) last = now;
+        if (rms > 0.006) {
           if (collect && now - sampled >= 25 && samples.length < 500) {
             sampled = now;
             node.getFloatFrequencyData(bins);
@@ -345,7 +360,7 @@ export function useVoice(
       // Buffer only for fallback. Never send a recording after a successful live result.
       const parts: Blob[] = [];
       let rec: MediaRecorder | undefined;
-      if (server || local) {
+      if (server || local || neural) {
         try {
           rec = new MediaRecorder(media, { audioBitsPerSecond: 48000 });
           rec.ondataavailable = (e) => parts.push(e.data);
@@ -371,17 +386,21 @@ export function useVoice(
           } catch {}
         }
         const current = id === generation.current;
-        if (current && collect) collect(describeClip(samples));
+        const vector = collect ? describeClip(samples) : [];
+        if (current && collect && !neural) collect(vector);
         const fallback =
           current && useRecording && rec && rec.state !== "inactive" && last;
         if (rec && rec.state !== "inactive") {
           const mime = rec.mimeType;
-          if (fallback) {
-            set("Transcribing");
+          if (fallback || (neural && current && collect)) {
+            if (fallback) set("Transcribing");
             rec.onstop = () => {
-              if (id === generation.current)
+              if (id !== generation.current) return;
+              const recording = new Blob(parts, { type: mime });
+              if (neural && collect) collect(vector, recording);
+              if (fallback)
                 void upload(
-                  new Blob(parts, { type: mime }),
+                  recording,
                   mime.includes("mp4") ? "voice.m4a" : "voice.webm",
                   id,
                 );
@@ -393,7 +412,11 @@ export function useVoice(
         if (!current || fallback) return;
         set("Idle");
         if (finalText && !useRecording) {
-          completed.current = true;
+          completed.current = !needsReview(finalText, lang);
+          if (!completed.current)
+            error(
+              "Check the wording and script before sending this transcript.",
+            );
           transcript(finalText);
         } else error(message || "No speech detected. Tap to retry.");
       }

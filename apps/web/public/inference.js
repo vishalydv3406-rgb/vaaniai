@@ -14,7 +14,9 @@ self.onmessage = async ({ data }) => {
     }
     const semantic = data.type === "similarity";
     const speech = data.type === "speech";
-    if (current !== data.type) {
+    const small = speech && data.size === "small";
+    const variant = small ? "small" : data.type;
+    if (current !== variant) {
       if (pipe) await pipe.dispose();
       pipe = current = null;
       pipe = await pipeline(
@@ -26,7 +28,9 @@ self.onmessage = async ({ data }) => {
         semantic
           ? "Xenova/paraphrase-multilingual-MiniLM-L12-v2"
           : speech
-            ? "Xenova/whisper-tiny"
+            ? small
+              ? "Xenova/whisper-small"
+              : "Xenova/whisper-tiny"
             : "onnx-community/Qwen2.5-0.5B-Instruct",
         {
           device: "wasm",
@@ -37,7 +41,7 @@ self.onmessage = async ({ data }) => {
           },
         },
       );
-      current = data.type;
+      current = variant;
     }
     if (semantic) {
       const vectors = [];

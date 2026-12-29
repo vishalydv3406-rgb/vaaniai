@@ -2,18 +2,29 @@ export type Entry = { phrase: string; meaning: string };
 type Rule = [string, string, ...string[]];
 const phrases: Record<string, Rule[]> = {
   Bhojpuri: [
+    [
+      "ka karat bani|का करत बानी|का करत बानीं",
+      "What are you doing",
+      "क्या कर रहे हैं",
+    ],
+    ["kaha jaat bani|कहाँ जात बानी", "Where are you going", "कहाँ जा रहे हैं"],
+    ["kaisan bani|kaisan ba|कैसन बानी|कैसन बा", "How are things", "कैसा है"],
     ["ka haal ba|ka hal ba|का हाल बा", "How are you", "क्या हाल है"],
     ["sab badhiya ba|सब बढ़िया बा", "Everything is fine", "सब ठीक है"],
     ["raua|rauwa|रउआ", "you", "आप"],
     ["ka ho|का हो", "What's up", "क्या बात है"],
   ],
   Haryanvi: [
+    ["ke kar rya se|के कर रया सै", "What are you doing", "क्या कर रहे हो"],
+    ["kit ja rya se|कित जा रया सै", "Where are you going", "कहाँ जा रहे हो"],
     ["ke haal se|ke haal sai|के हाल सै", "How are you", "क्या हाल है"],
     ["manne|मन्ने", "to me", "I", "मुझे", "मैंने"],
     ["tanne|तन्ने", "to you", "you", "तुम्हें", "तुमने"],
     ["घणा", "very", "a lot", "बहुत"],
   ],
   Dakhni: [
+    ["hau miya|हौ मियाँ", "Yes, friend", "हाँ भाई"],
+    ["kya karre|क्या कर्रे", "What are you doing", "क्या कर रहे हो"],
     ["kaiku|kayku|कायकू|काइको", "why", "क्यों"],
     ["nakko|नक्को", "don't want", "don't", "नहीं चाहिए"],
     ["mereku|mereko|मेरेकू", "to me", "मुझे"],
