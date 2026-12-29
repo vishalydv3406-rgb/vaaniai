@@ -988,7 +988,7 @@ function Workspace() {
         />
         <button
           aria-label="Attach document"
-          disabled={busy}
+          disabled={busy || status !== "Idle"}
           onClick={() => file.current?.click()}
         >
           <Paperclip size={19} />
@@ -1013,7 +1013,19 @@ function Workspace() {
       <div className="row wrap">
         {!prefs.textOnly && (
           <>
-            <button onClick={() => audio.current?.click()}>
+            {voice.retryClip && status === "Idle" && (
+              <div role="status">
+                Audio held in this tab for up to two minutes.
+                {h?.speech && (
+                  <button onClick={voice.retry}>Retry on server</button>
+                )}
+                <button onClick={voice.forget}>Discard audio</button>
+              </div>
+            )}
+            <button
+              disabled={busy || status !== "Idle"}
+              onClick={() => audio.current?.click()}
+            >
               <Headphones size={16} />
               Upload audio
             </button>
@@ -1108,7 +1120,9 @@ function Workspace() {
           if (
             f &&
             confirm(
-              "I have permission to transcribe this audio and share it with the configured speech provider.",
+              prefs.whisper
+                ? "Transcribe this audio on this device with permission from everyone recorded?"
+                : "I have permission to transcribe this audio and share it with the configured speech provider.",
             )
           )
             voice.upload(f, f.name);

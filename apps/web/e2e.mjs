@@ -552,6 +552,24 @@ try {
       assert.equal(r.request().postDataJSON().source, "hi");
       return r.fulfill({ json: { text: "Hello friend" } });
     });
+    await p.route(
+      "**/api/v1/voice/transcribe**",
+      (r) => r.fulfill({ json: { text: "wrong script" } }),
+      { times: 1 },
+    );
+    await p
+      .locator('input[accept="audio/*"]')
+      .setInputFiles({
+        name: "test.wav",
+        mimeType: "audio/wav",
+        buffer: Buffer.from("simulated"),
+      });
+    await btn("Retry on server").click();
+    await p.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Message"]')?.value === "नमस्ते दोस्त",
+    );
+    assert.equal(chats, 0);
     await btn("Translate").click();
     await btn("Live translated captions").click();
     await p
@@ -560,6 +578,11 @@ try {
     await btn("Start captions").click();
     await p.getByText("Hello friend", { exact: true }).waitFor();
     await btn("Stop captions").click();
+    await btn("Start captions").click();
+    await p.waitForTimeout(300);
+    await btn("Finish last phrase").click();
+    await p.getByText("Hello friend", { exact: true }).waitFor();
+    await btn("Start captions").waitFor();
     await btn("Close captions").click();
     console.log("Segmented captions without native recognition passed");
     await p.close();

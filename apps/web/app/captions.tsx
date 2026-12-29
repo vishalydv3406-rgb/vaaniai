@@ -1,3 +1,4 @@
+import { needsReview } from "./acoustics";
 import { useRef, useState, useEffect } from "react";
 import { captureSegments } from "./segments";
 import { call, langs, download } from "./client";
@@ -18,6 +19,7 @@ export function Captions({
     [status, statusText] = useState(""),
     [active, setActive] = useState(false);
   const [remote, allowServer] = useState(false);
+  const drain = useRef<(() => void) | undefined>(undefined);
   const modal = useRef<HTMLDialogElement>(null);
   const cancel = useRef<() => void>(() => {});
   useEffect(() => () => cancel.current(), []);
@@ -44,6 +46,7 @@ export function Captions({
     const versions = new Map<number, string>();
     cancel.current = () => {
       controller.abort();
+      drain.current = undefined;
       clearTimeout(timer);
       if (rec) {
         rec.onresult = rec.onend = rec.onerror = null;
@@ -54,11 +57,12 @@ export function Captions({
       engine?.destroy();
       engine = undefined;
       setActive(false);
+      setLines((old) => old.filter((line) => line?.final));
       statusText("Stopped");
     };
     try {
       if (remote) {
-        await captureSegments(
+        const finishRecording = await captureSegments(
           signal,
           async (blob, i) => {
             const f = new FormData();
@@ -88,6 +92,14 @@ export function Captions({
                 signal,
               );
               source = r.text;
+              if (needsReview(source, input)) {
+                display(
+                  source,
+                  "Check the transcript before translating. Try again with the correct spoken language.",
+                  true,
+                );
+                return;
+              }
               display(source, "Translating…", false);
               const target =
                 travelMatch(source, input, output) ||
@@ -108,6 +120,7 @@ export function Captions({
           statusText,
           () => cancel.current(),
         );
+        if (!signal.aborted) drain.current = finishRecording;
         return;
       }
       const pair = { sourceLanguage: input, targetLanguage: output };
@@ -152,6 +165,15 @@ export function Captions({
       async function translate(index: number, source: string, final: boolean) {
         const key = String(final) + source;
         if (signal.aborted || versions.get(index) !== key) return;
+        if (final && needsReview(source, input)) {
+          update(index, {
+            source,
+            target:
+              "Check the transcript before translating. Try again with the correct spoken language.",
+            final,
+          });
+          return;
+        }
         let target = "";
         try {
           target =
@@ -244,9 +266,27 @@ export function Captions({
           >
             {active ? "Stop captions" : "Start captions"}
           </button>
+          {remote && active && (
+            <button
+              disabled={!drain.current}
+              onClick={() => {
+                drain.current?.();
+                drain.current = undefined;
+                statusText("Finishing your last phrase…");
+              }}
+            >
+              Finish last phrase
+            </button>
+          )}
           <button
-            disabled={!lines.length}
-            onClick={() => download({ input, output, lines })}
+            disabled={!lines.some((line) => line?.final)}
+            onClick={() =>
+              download({
+                input,
+                output,
+                lines: lines.filter((line) => line?.final),
+              })
+            }
           >
             Export captions
           </button>

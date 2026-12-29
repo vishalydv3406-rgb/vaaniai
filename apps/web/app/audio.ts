@@ -15,6 +15,14 @@ export function useVoice(
   neural = false,
   size = "tiny",
 ) {
+  const [retryClip, remember] = useState<{ file: Blob; name: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!retryClip) return;
+    const expiry = setTimeout(() => remember(null), 120000);
+    return () => clearTimeout(expiry);
+  }, [retryClip]);
   const completed = useRef(false),
     level = useRef(0),
     end = useRef<(() => void) | null>(null),
@@ -118,6 +126,7 @@ export function useVoice(
     }
   }
   function stop() {
+    remember(null);
     completed.current = false;
     generation.current++;
     end.current?.();
@@ -188,11 +197,18 @@ export function useVoice(
     };
     next();
   }
-  async function upload(file: Blob, name = "voice.webm", id?: number) {
+  async function upload(
+    file: Blob,
+    name = "voice.webm",
+    id?: number,
+    retryOnServer = false,
+  ) {
     if (id === undefined) {
       stop();
       id = generation.current;
     }
+    error("");
+    const onDevice = local && !retryOnServer;
     if (file.size > 12000000) {
       error("Choose an audio file under 12 MB.");
       set("Idle");
@@ -206,8 +222,8 @@ export function useVoice(
           Math.floor((performance.now() - started) / 1000) +
           "s",
       );
-    const clock = local ? undefined : setInterval(tick, 1000);
-    if (!local) tick();
+    const clock = onDevice ? undefined : setInterval(tick, 1000);
+    if (!onDevice) tick();
     const f = new FormData();
     f.append("file", file, name);
     try {
@@ -217,7 +233,7 @@ export function useVoice(
         progress("");
         controller.abort();
       };
-      const r = local
+      const r = onDevice
         ? {
             text: await localSpeech(
               file,
@@ -231,16 +247,18 @@ export function useVoice(
       if (id === generation.current) {
         set("Idle");
         const review = needsReview(r.text, lang);
-        completed.current = !review;
+        completed.current = !review && !retryOnServer;
+        if (review) remember({ file, name });
         if (review)
           error(
-            "Check this transcript before sending. It may repeat words or use a different script. Try another model or select the spoken language.",
+            "Check this transcript before sending. It may contain unusual spelling, repetition or the wrong script. Try another model or select the spoken language.",
           );
         transcript(r.text);
       }
     } catch (e) {
       if (id === generation.current) {
         set("Idle");
+        if (file.size) remember({ file, name });
         error((e as Error).message);
       }
     } finally {
@@ -322,7 +340,8 @@ export function useVoice(
         start = performance.now();
       const bins = new Float32Array(node.frequencyBinCount);
       let sampled = 0;
-      let last = 0;
+      let last = 0,
+        floor = 0.006;
       function meter() {
         node.getFloatTimeDomainData(bytes);
         const rms = Math.sqrt(
@@ -330,7 +349,9 @@ export function useVoice(
         );
         level.current = Math.min(1, rms * 8);
         const now = performance.now();
-        if (rms > 0.026) last = now;
+        // Adapt to steady room noise while keeping quiet speech detectable.
+        floor += (rms - floor) * (rms < floor ? 0.2 : 0.009);
+        if (rms > Math.max(0.009, Math.min(0.06, 2.2 * floor))) last = now;
         if (rms > 0.006) {
           if (collect && now - sampled >= 25 && samples.length < 500) {
             sampled = now;
@@ -392,12 +413,19 @@ export function useVoice(
           current && useRecording && rec && rec.state !== "inactive" && last;
         if (rec && rec.state !== "inactive") {
           const mime = rec.mimeType;
-          if (fallback || (neural && current && collect)) {
+          const reviewLive =
+            current && !!finalText && needsReview(finalText, lang);
+          if (fallback || reviewLive || (neural && current && collect)) {
             if (fallback) set("Transcribing");
             rec.onstop = () => {
               if (id !== generation.current) return;
               const recording = new Blob(parts, { type: mime });
               if (neural && collect) collect(vector, recording);
+              if (reviewLive && recording.size)
+                remember({
+                  file: recording,
+                  name: mime.includes("mp4") ? "voice.m4a" : "voice.webm",
+                });
               if (fallback)
                 void upload(
                   recording,
@@ -505,6 +533,18 @@ export function useVoice(
     speak,
     voices,
     upload,
+    retryClip: !!retryClip,
+    forget: () => remember(null),
+    retry: () => {
+      if (
+        retryClip &&
+        server &&
+        confirm(
+          "Send this audio to the configured speech provider for a new transcript? This replaces the draft on success and uses provider quota.",
+        )
+      )
+        void upload(retryClip.file, retryClip.name, undefined, true);
+    },
     render,
     pause,
     resume,

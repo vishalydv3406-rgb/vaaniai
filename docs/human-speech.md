@@ -45,3 +45,31 @@ python scripts/neural_speakers.py digits.zip model | node scripts/score-speakers
 python -m scripts.human_speech fleurs Systran/faster-whisper-tiny
 python -m scripts.human_speech fleurs Systran/faster-whisper-small
 ```
+
+## Tuning the transcript review step
+
+A small statistical model scores how unusual adjacent characters are in Hindi, Marathi, Bengali, Gujarati, Tamil and Telugu. It trains only on normalized text from the Google FLEURS training splits linked above. No voice recordings, personal examples or credentials are in the parameter file. Whisper weights are unchanged. This is a check for spelling anomalies, not a correction engine.
+
+Training deduplicates prompts, sorts them and reserves every fifth prompt for calibration. For each script the model learns smoothed conditional probabilities for letter and mark pairs. It stores rounded negative log probabilities, defaults rare transitions to 12 bits and uses the 99th percentile calibration score as the review threshold. It skips short samples with fewer than 24 transitions. Script and repetition checks also work on short samples.
+
+| Language | Distinct test references | Flagged for review |
+|---|---:|---:|
+| Hindi | 265 | 6 |
+| Marathi | 349 | 2 |
+| Bengali | 349 | 1 |
+| Gujarati | 349 | 1 |
+| Tamil | 336 | 1 |
+| Telugu | 302 | 3 |
+
+Across 1,950 distinct test references, 14 were flagged. This estimates unnecessary warnings on these written samples. Reversing characters within words triggered 1,949 flags in a separate stress test. That artificial corruption is much easier to detect than a plausible substitution.
+
+On the same 18 FLEURS audio clips described above, Xenova Whisper Tiny q8 ran via Transformers.js in Node on CPU with language selected, 25-second chunks, 4-second stride and a 180-token cap. The combined checks flagged 17 outputs and none of their references. The script and repetition rules accounted for those flags. The test does not establish an improvement in recognition accuracy. In a separate run on the first Gujarati clip, a repeated digit pattern tripped the new decoder stop rule. The unguarded default run had continued to 445 characters. The app reports this error and offers a retry instead of returning that loop as a transcript.
+
+To reproduce the review model, add each locale's train.tsv from FLEURS under fleurs/ as hi.train, mr.train, bn.train, gu.train, ta.train and te.train. Keep the test TSV files named as above. From the repository root run
+
+```sh
+python scripts/train_review.py fleurs
+node scripts/evaluate-review.mjs fleurs
+```
+
+A warning should prompt a human check. Fluent mistranscriptions can still pass. The higher-capacity server can also make mistakes. Retry always requires confirmation and never sends a message automatically.

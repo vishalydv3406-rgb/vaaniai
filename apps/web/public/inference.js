@@ -1,3 +1,4 @@
+import { stopLoop } from "./loop-guard.mjs";
 import { pipeline, env, TextStreamer } from "./runtime/transformers.min.js";
 env.allowLocalModels = false;
 env.backends.onnx.wasm.numThreads = 1;
@@ -52,13 +53,24 @@ self.onmessage = async ({ data }) => {
       }
       postMessage({ output: JSON.stringify(vectors) });
     } else if (speech) {
+      let repeated = false;
       const options = {
+        logits_processor: [
+          stopLoop(() => {
+            repeated = true;
+          }, pipe.tokenizer.eos_token_id),
+        ],
         chunk_length_s: 25,
         stride_length_s: 4,
         task: "transcribe",
       };
       if (data.lang !== "auto") options.language = data.lang;
       const result = await pipe(data.samples, options);
+      if (repeated)
+        return postMessage({
+          error:
+            "Repetition detected. Try a shorter clip or another speech model.",
+        });
       postMessage({ output: result.text.trim() });
     } else {
       const streamer = new TextStreamer(pipe.tokenizer, {

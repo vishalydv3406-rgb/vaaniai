@@ -1,3 +1,30 @@
+import transitions from "./transitions.json" with { type: "json" };
+
+// Negative log probability of adjacent native-script letters and marks.
+// An outlier only requests review. Never rewrite a transcript.
+export function unusualSpelling(text: string, language: string) {
+  if (!Object.hasOwn(transitions, language)) return false;
+  const [start, limit, cost] = transitions[
+    language as keyof typeof transitions
+  ] as unknown as [number, number, Record<number, number>];
+  let last = -1,
+    count = 0,
+    total = 0;
+  for (const c of text.normalize("NFC")) {
+    const i = c.codePointAt(0)! - start;
+    if (i < 0 || i >= 128 || !/[\p{L}\p{M}]/u.test(c)) {
+      last = -1;
+      continue;
+    }
+    if (last >= 0) {
+      total += cost[last * 128 + i] ?? 12;
+      count++;
+    }
+    last = i;
+  }
+  return count >= 24 && total / count > limit;
+}
+
 // Extract 12 cepstral coefficients from 24 logarithmically spaced
 // frequency bands. Exclude the DC term to reduce level sensitivity.
 export function envelope(bins: Float32Array, sampleRate: number) {
@@ -120,6 +147,19 @@ export function needsReview(text: string, language: string) {
   };
   if (!/[\p{L}\p{N}]/u.test(text)) return true;
   if (/(\S{1,25})(?:\s*\1){5,}/u.test(text.slice(0, 5000))) return true;
+  if (text.includes("�") || unusualSpelling(text, language)) return true;
+  const words =
+    text
+      .normalize("NFC")
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+  for (let period = 2; period <= 10 && period * 3 <= words.length; period++) {
+    let streak = 0;
+    for (let k = period; k < words.length; k++) {
+      streak = words[k] === words[k - period] ? streak + 1 : 0;
+      if (streak >= period * 2) return true;
+    }
+  }
   return (
     !!scripts[language] && /\p{L}/u.test(text) && !scripts[language].test(text)
   );

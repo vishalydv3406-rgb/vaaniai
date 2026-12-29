@@ -28,7 +28,11 @@ def extract(name, data):
     f = io.BytesIO(data)
     ext = Path(name).suffix.lower()
     if ext in (".md", ".txt", ".csv"):
-        yield data.decode("utf-8-sig").replace("\x00", "")
+        encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        text = data.decode(encoding)
+        if "\x00" in text:
+            raise ValueError()
+        yield text
     elif ext == ".docx":
         from docx import Document
 
@@ -50,6 +54,9 @@ def extract(name, data):
             scanned = 0
             for page in document:
                 s = page.get_textpage().get_text_bounded()
+                if not s.strip() and not any(page.get_objects()):
+                    yield ""
+                    continue
                 if not s.strip():
                     scanned += 1
                     if scanned > 12:
@@ -76,6 +83,10 @@ def parse(name, data):
                 page = page[end:].strip()
         if not chunks:
             raise ValueError()
+    except UnicodeDecodeError:
+        raise HTTPException(422, "Save the text file as UTF-8 or UTF-16 with a byte order mark and retry.")
+    except (FileNotFoundError, subprocess.SubprocessError):
+        raise HTTPException(422, "Image text recognition failed. Try a searchable PDF or a text file.")
     except Exception:
         raise HTTPException(422, "Unreadable, unsupported or oversized document")
     for c, v in zip(chunks, embed([c["text"] for c in chunks])):

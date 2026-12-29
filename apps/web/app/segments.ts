@@ -18,6 +18,7 @@ export async function captureSegments(
     clock: ReturnType<typeof setInterval> | undefined;
   let index = 0,
     queued = 0,
+    draining = false,
     stopped = false;
   const started = performance.now();
   function release() {
@@ -74,7 +75,7 @@ export async function captureSegments(
             })
             .finally(() => queued--);
         }
-        if (queued >= 3 || performance.now() - started >= 300000) {
+        if (draining || queued >= 3 || performance.now() - started >= 300000) {
           clearInterval(clock);
           media.getTracks().forEach((t) => t.stop());
           notify("Capture paused. Finishing pending captions…");
@@ -109,7 +110,14 @@ export async function captureSegments(
       }
       if ((first && now - last >= 650) || now - start >= 8000) rec.stop();
     }, 80);
-    notify("Listening · pause between phrases. Stop cancels pending audio.");
+    notify(
+      "Listening · pause between phrases. Finish saves the last phrase. Stop cancels pending audio.",
+    );
+    return () => {
+      if (stopped || draining) return;
+      draining = true;
+      if (rec?.state === "recording") rec.stop();
+    };
   } catch (e) {
     release();
     throw e;

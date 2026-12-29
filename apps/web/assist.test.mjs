@@ -214,3 +214,26 @@ test("Phrase hints work before voice enrolment", () => {
     ["Bhojpuri", "Haryanvi", "Dakhni"],
   );
 });
+import { looping, stopLoop } from "./public/loop-guard.mjs";
+import { unusualSpelling } from "./app/acoustics.ts";
+test("Repeated tokens end local decoding without interfering with short repetitions", () => {
+  const tokens = Array.from({ length: 18 }, (_, i) => BigInt(i % 3));
+  assert.equal(looping(tokens.slice(0, 9)), false);
+  let stopped = false;
+  const logits = { data: new Float32Array([1, 2, 3]) };
+  stopLoop(() => (stopped = true), 1)([tokens], logits);
+  assert(stopped);
+  assert.deepEqual([...logits.data], [-Infinity, 0, -Infinity]);
+  assert(needsReview("4-7-7-7-7-7-7-7-7", "gu"));
+  assert(needsReview("one two three one two three one two three", "en"));
+});
+test("Review improbable transitions without rejecting ordinary mixed text", () => {
+  assert(unusualSpelling("क्ऋऋऋऋऋऽषऍऍऍऍऍऍङङङङङङङङङङङङङङङङङङङ", "hi"));
+  assert(
+    !needsReview(
+      "आज सुबह मैं अपने दोस्तों के साथ पुस्तकालय गया और हमने अपनी परीक्षा की तैयारी की",
+      "hi",
+    ),
+  );
+  assert(!needsReview("नौ बजे meeting है", "hi"));
+});

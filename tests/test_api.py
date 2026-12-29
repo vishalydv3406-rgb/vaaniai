@@ -362,3 +362,15 @@ def test_stateless_caption_translation(monkeypatch):
     monkeypatch.setattr(models,"generate",generate)
     assert c.post(path,headers=headers,json=body).json()=={"text":"How are you?"}
     assert c.get(prefix+"/items/message",headers=headers).json()==[]
+
+
+def test_utf16_and_bad_encoding():
+    h = account()
+    contents = "நூலகம் தினமும் திறந்திருக்கும்"
+    path = prefix + "/documents/upload"
+    r = c.post(path, headers=h, files={"file": ("notes.csv", contents.encode("utf-16"))})
+    assert r.status_code == 200
+    found = c.post(prefix + "/documents/search", headers=h, json={"text": "நூலகம்"})
+    assert found.json()[0]["text"] == contents
+    bad = c.post(path, headers=h, files={"file": ("bad.txt", b"\xff\x88")})
+    assert bad.status_code == 422 and "UTF-8" in bad.json()["detail"]
