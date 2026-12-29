@@ -1,3 +1,5 @@
+export const indicLanguages = ["hi", "bn", "gu", "mr", "ta", "te"];
+let usingIndic = false;
 let worker: Worker | undefined,
   running = false;
 export function release() {
@@ -9,10 +11,18 @@ export function inference(
   signal: AbortSignal,
   update: (s: string) => void,
   stream?: (s: string) => void,
+  indic = false,
 ) {
   if (running) throw Error("Wait for the device model to finish.");
   signal.throwIfAborted();
-  const model = (worker ??= new Worker("/inference.js", { type: "module" }));
+  if (usingIndic !== indic) {
+    release();
+    usingIndic = indic;
+  }
+  const model = (worker ??= new Worker(
+    indic ? "/indic-worker.js" : "/inference.js",
+    { type: "module" },
+  ));
   running = true;
   update("Loading device model…");
   return new Promise<string>((resolve, reject) => {
@@ -64,6 +74,10 @@ export async function localSpeech(
   update: (s: string) => void,
   size = "tiny",
 ) {
+  if (size === "indic" && !indicLanguages.includes(lang))
+    throw Error(
+      "Choose Hindi, Bengali, Gujarati, Marathi, Tamil or Telugu as input for IndicConformer, or select Whisper in Settings.",
+    );
   if (["or", "kok", "mai", "ks", "doi", "brx", "mni", "sat"].includes(lang))
     throw Error(
       "Whisper has no explicit language code for this selection. Use the configured server or try automatic detection.",
@@ -80,6 +94,8 @@ export async function localSpeech(
       { type: "speech", samples, lang, size },
       signal,
       update,
+      undefined,
+      size === "indic",
     );
   } finally {
     await ctx.close();

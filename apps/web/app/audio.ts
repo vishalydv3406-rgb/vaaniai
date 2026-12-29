@@ -1,6 +1,6 @@
 import { needsReview, describeClip, envelope } from "./acoustics";
 import { useRef, useState, useEffect } from "react";
-import { localSpeech } from "./local";
+import { indicLanguages, localSpeech } from "./local";
 import { call } from "./client";
 export function useVoice(
   lang: string,
@@ -202,13 +202,14 @@ export function useVoice(
     name = "voice.webm",
     id?: number,
     retryOnServer = false,
+    retryIndic = false,
   ) {
     if (id === undefined) {
       stop();
       id = generation.current;
     }
     error("");
-    const onDevice = local && !retryOnServer;
+    const onDevice = retryIndic || (local && !retryOnServer);
     if (file.size > 12000000) {
       error("Choose an audio file under 12 MB.");
       set("Idle");
@@ -240,14 +241,14 @@ export function useVoice(
               lang,
               controller.signal,
               progress,
-              size,
+              retryIndic ? "indic" : size,
             ),
           }
         : await call("/voice/transcribe?lang=" + lang, f, controller.signal);
       if (id === generation.current) {
         set("Idle");
         const review = needsReview(r.text, lang);
-        completed.current = !review && !retryOnServer;
+        completed.current = !review && !retryOnServer && !retryIndic;
         if (review) remember({ file, name });
         if (review)
           error(
@@ -534,6 +535,17 @@ export function useVoice(
     voices,
     upload,
     retryClip: !!retryClip,
+    retryIndic: indicLanguages.includes(lang)
+      ? () => {
+          if (
+            retryClip &&
+            confirm(
+              "Retry on this device and replace the draft on success? The IndicConformer language pack is about 198 MB on first use.",
+            )
+          )
+            void upload(retryClip.file, retryClip.name, undefined, false, true);
+        }
+      : null,
     forget: () => remember(null),
     retry: () => {
       if (

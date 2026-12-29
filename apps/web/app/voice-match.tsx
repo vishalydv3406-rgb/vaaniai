@@ -1,6 +1,12 @@
-import { useState, useEffect } from "react";
-import { groupVoice, matchSpeaker, identify, type Sample } from "./acoustics";
-import { review, varieties } from "./dialect";
+import { useState, useEffect, useMemo } from "react";
+import {
+  groupVoice,
+  matchSpeaker,
+  calibrateVarieties,
+  type VarietySample,
+  type Sample,
+} from "./acoustics";
+import { review, varieties, regionalHints } from "./dialect";
 export function VoiceMatch({
   active,
   text,
@@ -19,7 +25,7 @@ export function VoiceMatch({
   apply: (s: string) => void;
 }) {
   const [speakers, setSpeakers] = useState<Sample[]>([]),
-    [dialects, setDialects] = useState<Sample[]>([]);
+    [dialects, setDialects] = useState<VarietySample[]>([]);
   const [name, setName] = useState(""),
     [dialect, setDialect] = useState("");
   const [groups, setGroups] = useState<Sample[]>([]);
@@ -37,8 +43,16 @@ export function VoiceMatch({
     });
   }, [clip, neural]);
   const voice = neural ? clip.slice(24) : clip;
-  const suggestion = matchSpeaker(voice, speakers),
-    accent = identify(clip.slice(0, 24), dialects);
+  const suggestion = matchSpeaker(voice, speakers);
+  const calibration = useMemo(() => calibrateVarieties(dialects), [dialects]);
+  const accent = calibration.match(clip.slice(0, 24));
+  const regional = regionalHints(text);
+  const conflict = dialects.some(
+    (s) =>
+      s.alias.toLowerCase() === name.trim().toLowerCase() &&
+      dialect &&
+      dialect !== s.label,
+  );
   const anonymous = neural ? groupVoice(voice, groups) : "";
   const hints = review(text)
     .filter((x) => x.label !== "Hinglish" || x.source.includes(" "))
@@ -64,6 +78,12 @@ export function VoiceMatch({
         at a time. Voice features stay in memory until you leave or clear them.
         Normal transcription settings still apply.
       </p>
+      {regional && (
+        <p>
+          Possible {regional.label} wording · {regional.cues.join(" · ")}. These
+          are clues in the text only.
+        </p>
+      )}
       {hints.length > 0 && (
         <p>
           Expression hints from the draft ·{" "}
@@ -97,15 +117,35 @@ export function VoiceMatch({
             {neural
               ? "Neural mode groups separate clips as Speaker 1, Speaker 2 and so on without enrolment. Similar voices can merge and one voice can split. Label a clip for a named suggestion."
               : "Lightweight mode · add at least two speakers, one clip each."}{" "}
-            Use 3–8 seconds of clear speech. For variety matching, label two
-            clips each for at least two varieties, using different speakers. Use
-            another clip to test.
+            Use 3–8 seconds of clear speech. For acoustic matching, record at
+            least three people per variety for two or more varieties. Give each
+            person a different alias. Use the same short sentence and microphone
+            for each person. Test on a new speaker.
           </p>
           <small>
             Sound similarity can confuse microphones, speakers and accents.
             Never use it to verify identity. No pretrained dialect model or
             overlapping speaker separation.
           </small>
+          <p role="status">
+            {calibration.ready
+              ? "Held-out speaker checks · " +
+                calibration.correct +
+                " correct, " +
+                calibration.wrong +
+                " wrong, " +
+                (calibration.total - calibration.correct - calibration.wrong) +
+                " uncertain. " +
+                (calibration.reliable
+                  ? "Acoustic suggestions enabled."
+                  : "Suggestions paused because the samples overlap.")
+              : "Acoustic calibration · " +
+                calibration.total +
+                " distinct voices. Each variety needs three voices."}
+          </p>
+          {conflict && (
+            <p>Use one variety per alias or clear examples to relabel.</p>
+          )}
           <div className="row wrap">
             <input
               aria-label="Enrol speaker"
@@ -120,15 +160,18 @@ export function VoiceMatch({
               onChange={(e) => setDialect(e.target.value)}
             >
               <option value="">No variety label</option>
-              {varieties.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
+              {[...varieties, "Awadhi", "Dhaka", "Chattogram", "Sylhet"].map(
+                (v) => (
+                  <option key={v}>{v}</option>
+                ),
+              )}
             </select>
             <button
               disabled={
                 !clip.length ||
                 used ||
-                (!name.trim() && !dialect) ||
+                !name.trim() ||
+                !!conflict ||
                 speakers.length + dialects.length >= 100
               }
               onClick={() => {
@@ -142,6 +185,7 @@ export function VoiceMatch({
                     ...dialects,
                     {
                       label: dialect,
+                      alias: name.trim(),
                       features: clip.slice(0, 24),
                       original: clip,
                     },
@@ -154,10 +198,7 @@ export function VoiceMatch({
             </button>
             <button
               disabled={
-                !clip.length ||
-                used ||
-                (!name.trim() && !dialect) ||
-                checks.length >= 60
+                !clip.length || used || !name.trim() || checks.length >= 60
               }
               onClick={() => {
                 const outcome = (expected: string, predicted: string) =>
@@ -173,7 +214,12 @@ export function VoiceMatch({
                   {
                     clip,
                     speaker: outcome(name.trim(), suggestion),
-                    dialect: outcome(dialect, accent),
+                    dialect: outcome(
+                      dialect,
+                      calibrateVarieties(dialects, name).match(
+                        clip.slice(0, 24),
+                      ),
+                    ),
                   },
                 ]);
                 setName("");
@@ -185,9 +231,9 @@ export function VoiceMatch({
             <button onClick={reset}>Clear voice examples</button>
           </div>
           <small>
-            To test a new clip, enter its known alias or variety and choose Test
-            without enrolling. This excludes the clip from your labelled
-            examples.
+            To test a new clip, enter its alias and optionally its variety and
+            choose Test without enrolling. This excludes the clip from your
+            labelled examples.
           </small>
           {checks.length > 0 &&
             (["speaker", "dialect"] as const).map((k) => (

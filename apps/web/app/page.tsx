@@ -912,6 +912,14 @@ function Workspace() {
   const compose = (
     <div className="composer">
       {progress && <small role="status">{progress}</small>}
+      {prefs.whisper &&
+        prefs.whisperSize === "indic" &&
+        !["hi", "bn", "gu", "ta", "te", "mr"].includes(input) && (
+          <small role="status">
+            Select Hindi, Bengali, Gujarati, Marathi, Tamil or Telugu for
+            IndicConformer.
+          </small>
+        )}
       {!prefs.textOnly &&
         !prefs.whisper &&
         prefs.liveMic &&
@@ -1016,6 +1024,11 @@ function Workspace() {
             {voice.retryClip && status === "Idle" && (
               <div role="status">
                 Audio held in this tab for up to two minutes.
+                {voice.retryIndic && (
+                  <button onClick={voice.retryIndic}>
+                    Retry locally with IndicConformer
+                  </button>
+                )}
                 {h?.speech && (
                   <button onClick={voice.retry}>Retry on server</button>
                 )}
@@ -1309,8 +1322,8 @@ function Workspace() {
                       prefs.whisper &&
                       !prefs.textOnly && (
                         <small>
-                          Live captions are paused while local Whisper is on.
-                          Turn off local transcription in Settings to allow
+                          Live captions are paused while local transcription is
+                          on. Turn off local transcription in Settings to allow
                           browser or server captions.
                         </small>
                       )}
@@ -2247,7 +2260,7 @@ function Workspace() {
                         set({ whisper: e.target.checked });
                       }}
                     />{" "}
-                    Transcribe recordings locally with Whisper
+                    Transcribe recordings locally
                   </label>
                   {prefs.whisper && (
                     <>
@@ -2264,19 +2277,50 @@ function Workspace() {
                               )
                             )
                               return;
+                            if (
+                              e.target.value === "indic" &&
+                              !confirm(
+                                "Use IndicConformer? Each selected language downloads about 198 MB on first use, plus runtime files. Speech stays on this device.",
+                              )
+                            )
+                              return;
+                            release();
                             set({ whisperSize: e.target.value });
                           }}
                         >
-                          <option value="tiny">Tiny · lighter</option>
+                          <option value="indic">
+                            IndicConformer · 6 Indian languages
+                          </option>
+                          <option value="tiny">Whisper Tiny · lighter</option>
                           <option value="small">
-                            Small · larger multilingual model
+                            Whisper Small · larger multilingual model
                           </option>
                         </select>
                       </label>
                       <small>
-                        Choose the spoken language for regional speech. If Small
-                        is slow, try browser dictation. Check transcripts before
-                        sending.
+                        IndicConformer requires a selected input language.
+                        Choose Hindi, Bengali, Gujarati, Marathi, Tamil or
+                        Telugu. Each pack uses about 198 MB and can stay in
+                        browser storage. Choose Whisper for automatic language
+                        detection.
+                        {prefs.whisperSize === "indic" && (
+                          <button
+                            disabled={status !== "Idle"}
+                            onClick={async () => {
+                              try {
+                                release();
+                                await caches.delete("indic-models-v1");
+                                alert("Removed cached IndicConformer packs.");
+                              } catch {
+                                warn(
+                                  "Clear this site's data in your browser to remove model files.",
+                                );
+                              }
+                            }}
+                          >
+                            Remove language packs
+                          </button>
+                        )}
                       </small>
                     </>
                   )}
@@ -2293,8 +2337,8 @@ function Workspace() {
                     Choose a spoken language for live text on supported
                     browsers. Your browser may use its speech service. If
                     recognition fails, the server can transcribe the recording.
-                    Auto detect uses the server when available. Local Whisper
-                    takes priority.
+                    Auto detect uses the server when available. Local
+                    transcription takes priority.
                   </small>
                 </section>
                 <h3>Language support</h3>

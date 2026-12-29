@@ -237,3 +237,63 @@ test("Review improbable transitions without rejecting ordinary mixed text", () =
   );
   assert(!needsReview("नौ बजे meeting है", "hi"));
 });
+import { mel, decode } from "./public/indic.mjs";
+import { calibrateVarieties } from "./app/acoustics.ts";
+import { regionalHints } from "./app/dialect.ts";
+test("IndicConformer mel features and CTC blanks", () => {
+  const { frames, data } = mel(
+    Float32Array.from({ length: 16000 }, (_, i) => Math.sin(i / 5)),
+  );
+  assert.equal(frames, 101);
+  assert.equal(data.length, 80 * 101);
+  assert(data.every(Number.isFinite));
+  const logits = [1, 1, 3, 1, 2].flatMap((t) =>
+    [0, 1, 2, 3].map((i) => (i === t ? 1 : 0)),
+  );
+  assert.equal(decode(logits, ["<unk>", "▁મને", "▁કહો", "<blk>"]), "મને મને કહો");
+});
+test("Acoustic calibration counts unique voices, tests them separately and declines ties", () => {
+  const sample = (label, alias, x) => ({
+    label,
+    alias,
+    features: Array(24).fill(x),
+  });
+  const rows = [0, 1, 2].flatMap((i) => [
+    sample("a", "A" + i, 0.01 * i),
+    sample("b", "B" + i, 1 + 0.01 * i),
+  ]);
+  const result = calibrateVarieties(rows);
+  assert.equal(result.correct, 6);
+  assert.equal(result.match(rows[0].features), "a");
+  assert.equal(calibrateVarieties(rows, "a1").ready, false);
+  assert.equal(calibrateVarieties([...rows, ...rows]).total, 6);
+  assert.equal(
+    calibrateVarieties(rows.map((s) => ({ ...s, features: rows[0].features })))
+      .reliable,
+    false,
+  );
+});
+test("Regional hints require distinct markers with no conflicting wording", () => {
+  assert.equal(regionalHints("हमरा खातिर का बा")?.label, "Bhojpuri");
+  assert.equal(regionalHints("मन्ने कोनी")?.label, "Haryanvi");
+  assert.equal(regionalHints("मनई अउर लरिका")?.label, "Awadhi");
+  assert.equal(regionalHints("मन्ने मन्ने"), null);
+  assert.equal(regionalHints("मन्ने कोनी हमरा"), null);
+});
+import { segments } from "./public/indic.mjs";
+test("Indic audio segmentation preserves every sample and caps chunks at 30 seconds", () => {
+  const samples = new Float32Array(16000 * 72);
+  const chunks = [...segments(samples)];
+  assert.equal(chunks.length, 3);
+  assert.equal(
+    chunks.reduce((n, c) => n + c.audio.length, 0),
+    samples.length,
+  );
+  assert(
+    chunks.every(
+      (c) =>
+        c.audio.length <= 480000 &&
+        c.audio.byteOffset / 4 === c.end - c.audio.length,
+    ),
+  );
+});

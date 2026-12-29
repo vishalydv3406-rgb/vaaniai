@@ -132,3 +132,31 @@ export function replacePhrase(text: string, match: Match, meaning: string) {
     return text;
   return text.slice(0, match.start) + meaning.trim() + text.slice(match.end);
 }
+
+// These markers overlap between regions. Require multiple different cues and
+// abstain on competing evidence. Keep the result separate from voice matching.
+const markers: Record<string, string[]> = {
+  Bhojpuri:
+    "रउआ रऊआ हमार हमरा रउरा हऽ बा बानी बाड़े हई खातिर आउर कइसन काहे होई".split(
+      " ",
+    ),
+  Haryanvi:
+    "सै तै म्ह ताहीं कोनी कै नै कह्या उसनै जिब थम धोरै करै माणस खात्तर जावै तन्ने मन्ने".split(
+      " ",
+    ),
+  Awadhi: "कय मा कउनी कोनव कउन कीन मनई अउर लरिका पय कयके कइसे".split(" "),
+};
+export function regionalHints(text: string) {
+  const words = new Set(
+    text
+      .normalize("NFC")
+      .replace(/`[^`]*`?|(?:https?:\/\/|www\.)\S+/giu, " ")
+      .match(/[\p{L}\p{M}]+/gu),
+  );
+  const scored = Object.entries(markers)
+    .map(([label, list]) => ({ label, cues: list.filter((w) => words.has(w)) }))
+    .sort((a, b) => b.cues.length - a.cues.length);
+  return scored[0].cues.length >= 2 && scored[1].cues.length === 0
+    ? scored[0]
+    : null;
+}

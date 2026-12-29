@@ -557,13 +557,12 @@ try {
       (r) => r.fulfill({ json: { text: "wrong script" } }),
       { times: 1 },
     );
-    await p
-      .locator('input[accept="audio/*"]')
-      .setInputFiles({
-        name: "test.wav",
-        mimeType: "audio/wav",
-        buffer: Buffer.from("simulated"),
-      });
+    await p.locator('input[accept="audio/*"]').setInputFiles({
+      name: "test.wav",
+      mimeType: "audio/wav",
+      buffer: Buffer.from("simulated"),
+    });
+    await btn("Retry locally with IndicConformer").waitFor();
     await btn("Retry on server").click();
     await p.waitForFunction(
       () =>
@@ -584,6 +583,14 @@ try {
     await p.getByText("Hello friend", { exact: true }).waitFor();
     await btn("Start captions").waitFor();
     await btn("Close captions").click();
+    await btn("Settings").click();
+    await p.getByLabel("Transcribe recordings locally").check();
+    await p.getByLabel("Local speech model").selectOption("indic");
+    await btn("Remove language packs").waitFor();
+    assert.equal(
+      await p.getByLabel("Local speech model").inputValue(),
+      "indic",
+    );
     console.log("Segmented captions without native recognition passed");
     await p.close();
     console.log("Live interim, final and buffered fallback passed");

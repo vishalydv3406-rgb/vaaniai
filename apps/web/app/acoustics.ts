@@ -164,3 +164,62 @@ export function needsReview(text: string, language: string) {
     !!scripts[language] && /\p{L}/u.test(text) && !scripts[language].test(text)
   );
 }
+
+// Treat each voice as one vote. Evaluate the reference set on unseen voices
+// before offering a suggestion for a new recording.
+export type VarietySample = Sample & { alias: string };
+export function calibrateVarieties(examples: VarietySample[], exclude = "") {
+  const byPerson = new Map<string, VarietySample[]>();
+  for (const s of examples) {
+    const key = s.alias.trim().normalize().toLowerCase();
+    if (
+      !key ||
+      key === exclude.trim().normalize().toLowerCase() ||
+      s.features.length !== 24
+    )
+      continue;
+    const rows = byPerson.get(key) ?? [];
+    rows.push(s);
+    byPerson.set(key, rows);
+  }
+  const people: Sample[] = [];
+  for (const samples of byPerson.values()) {
+    if (samples.some((s) => s.label !== samples[0].label)) continue;
+    people.push({
+      label: samples[0].label,
+      features: samples[0].features.map(
+        (_, i) =>
+          samples.reduce((sum, r) => sum + r.features[i], 0) / samples.length,
+      ),
+    });
+  }
+  const labels = Array.from(new Set(people.map((s) => s.label)));
+  const counts = labels.map(
+    (label) => people.filter((s) => s.label === label).length,
+  );
+  const ready = labels.length >= 2 && counts.every((n) => n >= 3);
+  let correct = 0,
+    wrong = 0;
+  const hits = new Map<string, number>();
+  if (ready)
+    for (const person of people) {
+      const refs = people.filter((s) => s !== person);
+      const guess = identify(person.features, refs);
+      if (guess === person.label) {
+        correct++;
+        hits.set(guess, (hits.get(guess) || 0) + 1);
+      } else if (guess) wrong++;
+    }
+  const reliable =
+    ready &&
+    labels.every((label, i) => (hits.get(label) || 0) * 2 >= counts[i]) &&
+    correct >= 3 * wrong;
+  return {
+    ready,
+    reliable,
+    correct,
+    wrong,
+    total: people.length,
+    match: (x: number[]) => (reliable ? identify(x, people) : ""),
+  };
+}

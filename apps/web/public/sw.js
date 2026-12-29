@@ -1,4 +1,4 @@
-const version = "vaani-shell-13";
+const version = "vaani-shell-14";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {
@@ -18,6 +18,8 @@ self.addEventListener("install", (event) =>
           "/inference.js",
           "/voice-print.js",
           "/loop-guard.mjs",
+          "/indic.mjs",
+          "/indic-worker.js",
           ...assets,
         ]),
       ]);
@@ -56,6 +58,8 @@ self.addEventListener("fetch", (event) => {
       "/inference.js",
       "/voice-print.js",
       "/loop-guard.mjs",
+      "/indic.mjs",
+      "/indic-worker.js",
     ].includes(u.pathname) &&
     !u.pathname.startsWith("/_next/static/") &&
     !u.pathname.startsWith("/runtime/")
